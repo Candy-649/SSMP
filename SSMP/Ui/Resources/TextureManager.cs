@@ -47,6 +47,12 @@ internal static class TextureManager {
     public static Sprite KnightMapHead = null!;
 
     /// <summary>
+    /// The picture that holds the frames of the Knight wrapped in silk, from the first game (see
+    /// Animation.Effects.WebbedKnight).
+    /// </summary>
+    public static Texture2D KnightWebbed = null!;
+
+    /// <summary>
     /// Load texture by searching for the embedded resources in the assembly.
     /// </summary>
     public static void LoadTextures() {
@@ -203,6 +209,9 @@ internal static class TextureManager {
                 return;
             case "knight_map_head":
                 KnightMapHead = sprite;
+                return;
+            case "knight_webbed":
+                KnightWebbed = sprite.texture;
                 return;
             default:
                 Logger.Warn(

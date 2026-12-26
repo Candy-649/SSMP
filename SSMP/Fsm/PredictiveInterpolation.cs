@@ -211,6 +211,11 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// </summary>
     public Vector3 Velocity => _velocity * SpeedAfter(_reckoned);
 
+    /// <summary>
+    /// How long a word takes from this game to that of the object and back, in seconds.
+    /// </summary>
+    internal float RoundTrip => _currentRtt / 1000f;
+
     private float _timeSinceLastPacket;
 
     private float _lastUpdateTime;
@@ -370,6 +375,21 @@ internal class PredictiveInterpolation : MonoBehaviour {
         _putFrom = origin;
         Moves?.Frame(applied, LastHeard, _logicalPosition - _lastServerPosition, _visualOffset, _putStraight);
         _putStraight = false;
+    }
+
+    /// <summary>
+    /// Has the object be at a place that this game takes it to for this frame, whatever its positions say (see
+    /// Animation.Effects.Tools.LinecasterPull). Once that is no longer said, it goes from there to where they have it
+    /// the way that any difference to them is smoothed away.
+    /// </summary>
+    /// <param name="place">The place in the room.</param>
+    internal void TakeTo(Vector2 place) {
+        _putFrom = Origin;
+        _visualOffset = new Vector3(place.x, place.y) - _putFrom - _logicalPosition;
+        _visualOffset.z = 0f;
+        _visualOffsetVelocity = Vector3.zero;
+        _cachedTransform.position = new Vector3(place.x, place.y, _cachedTransform.position.z);
+        _putStraight = true;
     }
 
     /// <summary>

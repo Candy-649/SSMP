@@ -1823,7 +1823,14 @@ internal static class ToolCopies {
     /// <param name="id">The number the thrower gave the thing.</param>
     /// <param name="thrower">The number of the thrower.</param>
     public static void Tell(ToolMessageKind kind, byte id, ushort thrower) {
-        MessageReady?.Invoke(ToolMessages.WriteAbout(kind, id, thrower));
+        Send(ToolMessages.WriteAbout(kind, id, thrower));
+    }
+
+    /// <summary>
+    /// Sends a message about a thing of a tool to the other games.
+    /// </summary>
+    public static void Send(byte[] message) {
+        MessageReady?.Invoke(message);
     }
 
     /// <summary>
@@ -2243,6 +2250,12 @@ internal class RemoteToolCopy : MonoBehaviour {
     /// When the copy was made, in the time of this game.
     /// </summary>
     public float SpawnTime { get; set; }
+
+    /// <summary>
+    /// Whether a lure flies or lies about in the thrower's game, so that it catches the Knight who touches it (see
+    /// <see cref="LinecasterPull"/>).
+    /// </summary>
+    public bool IsLoose { get; set; }
 
     /// <summary>
     /// The state machines of the copy whose changes for reasons that only the thrower's game knows of come from there.

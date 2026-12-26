@@ -1064,6 +1064,7 @@ internal class AnimationManager {
         ToolCopies.MessageReady += OnToolMessage;
         ThrownTool.ForgetGone();
         MonoBehaviourUtil.Instance.OnUpdateEvent += ToolCopies.Tick;
+        LinecasterPull.RegisterHooks();
         MonoBehaviourUtil.Instance.OnUpdateEvent += PartsByClips.Tick;
     }
 
@@ -1088,6 +1089,7 @@ internal class AnimationManager {
 
         ToolCopies.MessageReady -= OnToolMessage;
         MonoBehaviourUtil.Instance.OnUpdateEvent -= ToolCopies.Tick;
+        LinecasterPull.DeregisterHooks();
         MonoBehaviourUtil.Instance.OnUpdateEvent -= PartsByClips.Tick;
 
         // Remove listener for benching

@@ -61,7 +61,20 @@ internal enum ToolMessageKind : byte {
     /// number the thrower gave it and the thrower's number, for every other game's own of it to go, the thrower's as
     /// well (see <see cref="ToolCopyRules.GetEveryGamesOwn"/>). It goes from the taker rather than from the thrower.
     /// </summary>
-    TakenBy
+    TakenBy,
+
+    /// <summary>
+    /// How far the player who sends this is with being pulled up by the line of another player: the number the thrower
+    /// gave the lure and the thrower's number, and a <see cref="LinePhase"/>. Again and again for as long as they are on
+    /// it. It goes from the one on the line rather than from the thrower.
+    /// </summary>
+    OnLine,
+
+    /// <summary>
+    /// The thrower of a lure pulls at the line that another player is on, for the game of that player to take them the
+    /// way that it goes (see <see cref="LinecasterPull"/>).
+    /// </summary>
+    Pull
 }
 
 /// <summary>
@@ -336,5 +349,34 @@ internal static class ToolMessages {
     /// </summary>
     public static byte[] WriteAbout(ToolMessageKind kind, byte id, ushort thrower) {
         return [(byte) kind, id, (byte) thrower, (byte) (thrower >> 8)];
+    }
+
+    /// <summary>
+    /// Writes how far the local player is with the line of another player that they are on.
+    /// </summary>
+    public static byte[] WriteOnLine(byte lure, ushort thrower, LinePhase phase) {
+        return [.. WriteAbout(ToolMessageKind.OnLine, lure, thrower), (byte) phase];
+    }
+
+    /// <summary>
+    /// Writes that the local player pulls at the line that another player is on, and the way that it takes them.
+    /// </summary>
+    /// <param name="lure">The number of the lure.</param>
+    /// <param name="caught">The number of the player who is on the line.</param>
+    /// <param name="to">Where the way ends.</param>
+    /// <param name="top">How high it goes.</param>
+    /// <param name="over">Where across it goes over the one who pulls.</param>
+    /// <param name="time">The seconds that it takes.</param>
+    public static byte[] WritePull(byte lure, ushort caught, Vector2 to, float top, float over, float time) {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write(WriteAbout(ToolMessageKind.Pull, lure, caught));
+        writer.Write(to.x);
+        writer.Write(to.y);
+        writer.Write(top);
+        writer.Write(over);
+        writer.Write(time);
+        writer.Flush();
+        return stream.ToArray();
     }
 }

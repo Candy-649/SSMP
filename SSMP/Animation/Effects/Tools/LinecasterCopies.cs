@@ -60,13 +60,14 @@ internal class LureState : FlierState {
     }
 
     /// <summary>
-    /// Writes the picture of the lure, which its kind and the pouch of the thrower choose, by its name, and how fast it
-    /// moves.
+    /// Writes the picture of the lure, which its kind and the pouch of the thrower choose, by its name, how fast it
+    /// moves, and whether it catches the Knight.
     /// </summary>
     protected override void WriteMore(BinaryWriter writer, GameObject thing) {
         var sprite = thing.GetComponent<tk2dBaseSprite>();
         writer.Write(sprite != null && sprite.CurrentSprite != null ? sprite.CurrentSprite.name : "");
         MotionMeter.Write(writer, thing);
+        writer.Write(LinecasterPull.IsLoose(thing));
     }
 
     /// <inheritdoc/>
@@ -78,6 +79,7 @@ internal class LureState : FlierState {
         }
 
         MotionMeter.Apply(reader, copy);
+        copy.GetComponent<RemoteToolCopy>().IsLoose = reader.ReadBoolean();
     }
 }
 

@@ -133,6 +133,12 @@ internal class ThrownTool : BaseAttackTool {
                 }
 
                 break;
+            case ToolMessageKind.OnLine:
+                LinecasterPull.Hear(playerObject, key.Item2, reader.ReadUInt16(), (LinePhase) reader.ReadByte());
+                break;
+            case ToolMessageKind.Pull:
+                LinecasterPull.HearPull(playerObject, key.Item2, reader);
+                break;
         }
     }
 
@@ -350,7 +356,7 @@ internal class ThrownTool : BaseAttackTool {
     /// took the number not to be another's would take the thing for one of its own of the same number (review of
     /// 337164f9).
     /// </summary>
-    private static bool IsOwnNumber(ushort number) {
+    internal static bool IsOwnNumber(ushort number) {
         return Players != null && !Players.ContainsKey(number) && !GoneNumbers.Contains(number);
     }
 
@@ -372,7 +378,7 @@ internal class ThrownTool : BaseAttackTool {
     /// <summary>
     /// The number of the player whose character it is, or null for none known here.
     /// </summary>
-    private static ushort? NumberOf(GameObject character) {
+    internal static ushort? NumberOf(GameObject character) {
         if (Players == null) {
             return null;
         }
