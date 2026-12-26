@@ -40,7 +40,9 @@ namespace SSMP.Game.Client.Save;
 /// And a member who comes in is told which of the piles of rosaries of a room are out (ActivateRandomObjectsPersistent,
 /// rosary_nest_piles: 4-6 of 13 in one room, 2 of 4 in another), of which each game had out others: it picks them at
 /// random as the room loads, and keeps the pick in its save until its player rests at a bench. The game of the member
-/// has them out as told and keeps that in its save (the user, 12-17).
+/// has them out as told and keeps that in its save (the user, 12-17). Four of the 13 lie deeper in their group than its
+/// other children, under one that a test of the save switches on for all four, and were left out: two of them lay in
+/// one game alone (both logs of 12-26, 20:32:22.868).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -381,26 +383,32 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The name of each child of a group of the room, and whether it is out.
+    /// What a group of the room lets out: its children, and all the piles of rosaries of its list, wherever in it they
+    /// lie.
     /// </summary>
-    private static List<(string Name, bool On)> OutOf(Transform group) {
-        var outs = new List<(string Name, bool On)>();
-        foreach (Transform child in group) {
-            outs.Add((child.name, child.gameObject.activeSelf));
-        }
-
-        return outs;
+    private static List<GameObject> LetOutBy(Transform group) {
+        var children = group.Cast<Transform>().Select(child => child.gameObject);
+        return group.TryGetComponent<ActivateRandomObjectsPersistent>(out var piles)
+            ? children.Union(piles.objects).ToList()
+            : children.ToList();
     }
 
     /// <summary>
-    /// Has the children of a group of the room out as told, by their names: a child that the word does not name stays
-    /// as it is.
+    /// The name of each thing that a group of the room lets out, and whether it is out.
+    /// </summary>
+    private static List<(string Name, bool On)> OutOf(Transform group) {
+        return LetOutBy(group).ConvertAll(thing => (thing.name, thing.activeSelf));
+    }
+
+    /// <summary>
+    /// Has what a group of the room lets out be out as told, by the names: a thing that the word does not name stays as
+    /// it is.
     /// </summary>
     private static void SetOut(Transform group, List<(string Name, bool On)> told) {
-        foreach (Transform child in group) {
+        foreach (var thing in LetOutBy(group)) {
             foreach (var (name, on) in told) {
-                if (child.name == name && child.gameObject.activeSelf != on) {
-                    child.gameObject.SetActive(on);
+                if (thing.name == name && thing.activeSelf != on) {
+                    thing.SetActive(on);
                 }
             }
         }
