@@ -173,20 +173,19 @@ internal enum BossRoomUpdateKind : byte {
     BossEvents,
 
     /// <summary>
-    /// A player waits at a story scene that the game sets in several rooms, said again every second while they do. The
-    /// other players hear about it in any scene, since they may wait at it in another of its rooms.
+    /// A player waits at a story scene, said again every second while they do. The other players hear about it in any
+    /// scene, since they may wait at it in another of the rooms that the game sets it in.
     /// </summary>
     WaitingAtStory,
 
     /// <summary>
-    /// A story scene that the game sets in several rooms started for a player. The other players hear about it in any
-    /// scene.
+    /// A story scene started for a player. The other players hear about it in any scene.
     /// </summary>
     StartedStory,
 
     /// <summary>
-    /// A player stopped waiting at a story scene that the game sets in several rooms without it starting, for example
-    /// because they left its room. The other players hear about it in any scene.
+    /// A player stopped waiting at a story scene without it starting, for example because they left its room. The other
+    /// players hear about it in any scene.
     /// </summary>
     LeftStory,
 

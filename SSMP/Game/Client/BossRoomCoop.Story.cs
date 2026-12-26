@@ -32,11 +32,13 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// arrival (CoopSave.Arrivals). So does a scene whose trigger the player only reaches while the scene that began at the
 /// door still steers them.
 ///
-/// A scene that the game sets in several rooms, and plays in whichever its player reaches first, counts as reached by a
-/// player who waits at it in any of them. Each game tells the others, wherever they are, when its player waits at such a
-/// scene, when it starts for them and when they leave it without it starting. Two players who reach it in different
-/// rooms then watch it at the same time, each in their own room, where before each waited for the other to come to
-/// theirs.
+/// Each game tells the others, wherever they are, when its player waits at such a scene, when it starts for them and
+/// when they leave it without it starting. A player for whom it started has reached it for good: they can't set it off
+/// again, and the other, who had run on through its trigger a moment before, walked back into it and waited for them
+/// anew, for good (the logs of 12-26, 22:38:29 to 22:39:06). A scene that the game sets in several rooms, and plays in
+/// whichever its player reaches first, counts as reached by a player who waits at it in any of them: two players who
+/// reach it in different rooms then watch it at the same time, each in their own room, where before each waited for the
+/// other to come to theirs.
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -62,14 +64,13 @@ internal partial class BossRoomCoop {
     private const float StoryNoticeDelay = 1.5f;
 
     /// <summary>
-    /// How often, in seconds, a player who waits at a story scene that the game sets in several rooms says so again.
+    /// How often, in seconds, a player who waits at a story scene says so again.
     /// </summary>
     private const float StoryWaitReportInterval = 1f;
 
     /// <summary>
-    /// How long, in seconds, a player counts as waiting at a story scene that the game sets in several rooms after they
-    /// last said so: a player whose game stopped saying it without the word that they left reaching the others counts
-    /// no longer than this.
+    /// How long, in seconds, a player counts as waiting at a story scene after they last said so: a player whose game
+    /// stopped saying it without the word that they left reaching the others counts no longer than this.
     /// </summary>
     private const float StoryWaitReportLifetime = 3f;
 
@@ -103,16 +104,6 @@ internal partial class BossRoomCoop {
         StoryScenes.Select(scene => (scene.FsmName, scene.StateName)).ToHashSet();
 
     /// <summary>
-    /// The story scenes that the game sets in several rooms, and plays in whichever its player reaches first: those of
-    /// <see cref="StoryScenes"/> with an entry in more than one scene.
-    /// </summary>
-    private static readonly HashSet<StoryKey> SharedStories = StoryScenes
-        .GroupBy(scene => scene.Key)
-        .Where(group => group.Count() > 1)
-        .Select(group => group.Key)
-        .ToHashSet();
-
-    /// <summary>
     /// The names of the fields of the actions that notice the player in which they keep their trigger.
     /// </summary>
     private static readonly string[] TriggerFieldNames = ["gameObject", "trigger", "Target", "target"];
@@ -125,16 +116,15 @@ internal partial class BossRoomCoop {
     /// <summary>
     /// The message for a player whose story scene waits for the other players.
     /// </summary>
-    private string StoryWaitingMessage => _playerData.Count <= 1
-        ? Lang.Pick("This scene waits until your teammate gets here too.", "这段剧情要等队友也走到这里才开始。")
-        : Lang.Pick("This scene waits until your teammates get here too.", "这段剧情要等队友们也走到这里才开始。");
+    private static string StoryWaitingMessage => Lang.Pick(
+        "This scene starts once everyone got here.", "这段剧情等队友也走到这里就开始。"
+    );
 
     /// <summary>
     /// The message for a player whose story scene may start, but who walked away from where they set it off.
     /// </summary>
     private static string StoryReadyMessage => Lang.Pick(
-        "Walk back to where the scene began to start it.",
-        "回到刚才的地方，剧情就会开始。"
+        "Walk back to start the scene.", "回到刚才的地方，剧情就会开始。"
     );
 
     /// <summary>
@@ -148,29 +138,27 @@ internal partial class BossRoomCoop {
     private Fsm? _startingStory;
 
     /// <summary>
-    /// The other players who said that they wait at a story scene that the game sets in several rooms, with the scene
-    /// and when they last said so, in unscaled seconds.
+    /// The other players who said that they wait at a story scene, with the scene and when they last said so, in
+    /// unscaled seconds.
     /// </summary>
     private readonly Dictionary<ushort, (StoryKey Story, float HeardAt)> _storyWaits = new();
 
     /// <summary>
-    /// The names of the other players for whom a story scene that the game sets in several rooms started, with the
-    /// scene. They count as having reached it until the local player closes their save, since they can't set it off
-    /// again: also after either player lost the connection and came back, the other under another ID.
+    /// The names of the other players for whom a story scene started, with the scene. They count as having reached it
+    /// until the local player closes their save, since they can't set it off again: also after either player lost the
+    /// connection and came back, the other under another ID.
     /// </summary>
     private readonly HashSet<(string Username, StoryKey Story)> _storyStarts = [];
 
     /// <summary>
-    /// The number of the last word that the local player said about the story scenes that the game sets in several
-    /// rooms. It starts from the clock, so that the words of a game that was started again come after those it said
-    /// before.
+    /// The number of the last word that the local player said about the story scenes. It starts from the clock, so that
+    /// the words of a game that was started again come after those it said before.
     /// </summary>
     private long _storyReportCount = DateTime.UtcNow.Ticks;
 
     /// <summary>
-    /// The number of the newest word that each other player said about the story scenes that the game sets in several
-    /// rooms, by their name. A word sent again late, after a newer one, is old news: that they wait, after they said
-    /// that they left.
+    /// The number of the newest word that each other player said about the story scenes, by their name. A word sent
+    /// again late, after a newer one, is old news: that they wait, after they said that they left.
     /// </summary>
     private readonly Dictionary<string, long> _storyReportNumbers = new(StringComparer.Ordinal);
 
@@ -184,8 +172,7 @@ internal partial class BossRoomCoop {
         }
 
         if (!_heldStories.TryGetValue(fsm, out var held)) {
-            var shared = SharedStories.Contains(scene.Key) ? scene.Key : null;
-            held = new HeldStory(state.Name, GetStoryTriggers(fsm, state.Name), shared) {
+            held = new HeldStory(scene.Key, GetStoryTriggers(fsm, state.Name)) {
                 NextNoticeTime = Time.unscaledTime + StoryNoticeDelay
             };
         }
@@ -237,13 +224,14 @@ internal partial class BossRoomCoop {
 
     /// <summary>
     /// Whether every other player has reached a story scene: is in the local scene and has been in one of the scene's
-    /// triggers since it was held, or is now. Without triggers to look at, being in the scene is enough.
-    /// For a scene that the game sets in several rooms, a player who waits at it in any of them, or for whom it
-    /// started, has reached it too. Players still walked in count, as the way in goes through some of the triggers.
+    /// triggers since it was held, or is now. Without triggers to look at, being in the scene is enough. A player who
+    /// waits at it, in any of the rooms that the game sets it in, or for whom it started, has reached it too, and once
+    /// every other player had, the local player only has to walk back into it. Players still walked in count, as the
+    /// way in goes through some of the triggers.
     /// </summary>
     private bool HaveAllReachedStory(HeldStory held) {
-        return AreOthers(player => {
-            if (held.Shared is { } story && HasReachedSharedStory(player, story)) {
+        return held.IsReady || AreOthers(player => {
+            if (SaidToHaveReachedStory(player, held.Story)) {
                 return true;
             }
 
@@ -268,9 +256,13 @@ internal partial class BossRoomCoop {
         foreach (var pair in _heldStories.ToList()) {
             var fsm = pair.Key;
             var held = pair.Value;
-            if (fsm.GameObject == null || fsm.ActiveState?.Name != held.StateName) {
+            if (fsm.GameObject == null || fsm.ActiveState?.Name != held.Story.StateName) {
                 _heldStories.Remove(fsm);
                 TellLeftStory(held);
+                continue;
+            }
+
+            if (held.IsReady) {
                 continue;
             }
 
@@ -297,7 +289,7 @@ internal partial class BossRoomCoop {
     /// </summary>
     private void TryStartHeldStory(Fsm fsm, HeldStory held) {
         if (!IsLocalHeroInStoryTrigger(held)) {
-            _heldStories.Remove(fsm);
+            held.IsReady = true;
             TellLeftStory(held);
             Logger.Info(
                 $"The story scene '{GetPath(fsm)}' starts when the local player walks into it again, since every " +
@@ -454,9 +446,9 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Whether another player waits at a story scene that the game sets in several rooms, or it started for them.
+    /// Whether another player said that they wait at a story scene, or that it started for them.
     /// </summary>
-    private bool HasReachedSharedStory(ClientPlayerData playerData, StoryKey story) {
+    private bool SaidToHaveReachedStory(ClientPlayerData playerData, StoryKey story) {
         if (_storyStarts.Contains((playerData.Username, story))) {
             return true;
         }
@@ -466,16 +458,11 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Tells the other players, wherever they are, whether the local player waits at a held story scene that the game
-    /// sets in several rooms: said again every so often while they stand where it starts, and taken back as they step
-    /// out. A player who set it off and walked away could be anywhere by the time it starts for the others, even
-    /// through the door, and would lose it.
+    /// Tells the other players, wherever they are, whether the local player waits at a held story scene: said again
+    /// every so often while they stand where it starts, and taken back as they step out. A player who set it off and
+    /// walked away could be anywhere by the time it starts for the others, even through the door, and would lose it.
     /// </summary>
     private void UpdateStoryReport(HeldStory held) {
-        if (held.Shared == null) {
-            return;
-        }
-
         if (!IsLocalHeroInStoryTrigger(held)) {
             TellLeftStory(held);
             return;
@@ -487,65 +474,51 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Tells the other players, wherever they are, that the local player waits at a held story scene, if the game sets
-    /// it in several rooms.
+    /// Tells the other players, wherever they are, that the local player waits at a held story scene.
     /// </summary>
     private void TellWaitingAtStory(HeldStory held) {
-        if (held.Shared is not { } story) {
-            return;
-        }
-
         held.IsReported = true;
         held.NextReportTime = Time.unscaledTime + StoryWaitReportInterval;
-        SendStoryReport(BossRoomUpdateKind.WaitingAtStory, story);
+        SendStoryReport(BossRoomUpdateKind.WaitingAtStory, held);
     }
 
     /// <summary>
-    /// Tells the other players, wherever they are, that a story scene started for the local player, if the game sets
-    /// it in several rooms.
+    /// Tells the other players, wherever they are, that a story scene started for the local player.
     /// </summary>
     private void TellStoryStarted(HeldStory held) {
-        if (held.Shared is not { } story) {
-            return;
-        }
-
         held.IsReported = false;
-        SendStoryReport(BossRoomUpdateKind.StartedStory, story);
+        SendStoryReport(BossRoomUpdateKind.StartedStory, held);
     }
 
     /// <summary>
     /// Tells the other players, wherever they are, that the local player no longer waits at a held story scene that
-    /// didn't start, if the game sets it in several rooms and they were told that the player waits.
+    /// didn't start, if they were told that the player waits.
     /// </summary>
     private void TellLeftStory(HeldStory held) {
-        if (held.Shared is not { } story || !held.IsReported) {
+        if (!held.IsReported) {
             return;
         }
 
         held.IsReported = false;
         held.NextReportTime = 0f;
-        SendStoryReport(BossRoomUpdateKind.LeftStory, story);
+        SendStoryReport(BossRoomUpdateKind.LeftStory, held);
     }
 
     /// <summary>
-    /// Sends a word about a story scene that the game sets in several rooms to the other players, numbered after the
-    /// last.
+    /// Sends a word about a held story scene to the other players, numbered after the last.
     /// </summary>
-    private void SendStoryReport(BossRoomUpdateKind kind, StoryKey story) {
+    private void SendStoryReport(BossRoomUpdateKind kind, HeldStory held) {
+        var story = held.Story;
         var number = (++_storyReportCount).ToString(CultureInfo.InvariantCulture);
         Send(kind, story.Path, story.FsmName, story.StateName, "", number, to: CoopTargets.Everyone);
     }
 
     /// <summary>
-    /// Takes the word of another player, wherever the local player is, that they wait at a story scene that the game
-    /// sets in several rooms, that it started for them, or that they left it without it starting.
+    /// Takes the word of another player, wherever the local player is, that they wait at a story scene, that it
+    /// started for them, or that they left it without it starting.
     /// </summary>
     private void OnStoryReport(BossRoomUpdate update) {
         var story = new StoryKey(update.Path, update.FsmName, update.FromState);
-        if (!SharedStories.Contains(story)) {
-            return;
-        }
-
         var playerId = update.PlayerId;
         var sender = _playerData.TryGetValue(playerId, out var playerData) ? playerData.Username : $"#{playerId}";
         var number = long.TryParse(update.EventName, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
@@ -596,9 +569,8 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Forgets what the other players said about the story scenes that the game sets in several rooms, and what the
-    /// local player handed over in a save that keeps no marker of it, once the local player closes their save, whether
-    /// connected or not.
+    /// Forgets what the other players said about the story scenes, and what the local player handed over in a save that
+    /// keeps no marker of it, once the local player closes their save, whether connected or not.
     /// </summary>
     private void ClearStoryReportsOnMenu(Scene oldScene, Scene newScene) {
         if (newScene.name != MenuSceneName) {
@@ -639,9 +611,9 @@ internal partial class BossRoomCoop {
     /// </summary>
     private class HeldStory {
         /// <summary>
-        /// The state of the FSM that waits for the event.
+        /// The scene.
         /// </summary>
-        public readonly string StateName;
+        public readonly StoryKey Story;
 
         /// <summary>
         /// The triggers that start the scene.
@@ -654,9 +626,10 @@ internal partial class BossRoomCoop {
         public readonly HashSet<ushort> Arrived = [];
 
         /// <summary>
-        /// The scene, if the game sets it in several rooms, so that a player who waits at it in another counts too.
+        /// Whether every other player had reached the scene as the local player was out of its triggers again, which
+        /// starts it as they walk back into one.
         /// </summary>
-        public readonly StoryKey? Shared;
+        public bool IsReady;
 
         /// <summary>
         /// Where the local player was when they last set the scene off.
@@ -669,8 +642,7 @@ internal partial class BossRoomCoop {
         public float NextNoticeTime;
 
         /// <summary>
-        /// When the other games hear next that the local player waits at the scene, if the game sets it in several
-        /// rooms, in unscaled seconds.
+        /// When the other games hear next that the local player waits at the scene, in unscaled seconds.
         /// </summary>
         public float NextReportTime;
 
@@ -679,10 +651,9 @@ internal partial class BossRoomCoop {
         /// </summary>
         public bool IsReported;
 
-        public HeldStory(string stateName, List<Collider2D> triggers, StoryKey? shared) {
-            StateName = stateName;
+        public HeldStory(StoryKey story, List<Collider2D> triggers) {
+            Story = story;
             Triggers = triggers;
-            Shared = shared;
         }
     }
 }

@@ -273,7 +273,7 @@ internal partial class BossRoomCoop {
             return visit;
         }
 
-        var where = new HeldStory(story.WaitState, GetTalkStoryTriggers(fsm), null);
+        var where = new HeldStory(new StoryKey(story.Path, story.FsmName, story.WaitState), GetTalkStoryTriggers(fsm));
         if (fsm.GameObject != null) {
             where.Position = fsm.GameObject.transform.position;
         }

@@ -339,7 +339,7 @@ internal partial class BossRoomCoop {
             return;
         }
 
-        // Players hear wherever they are where a teammate waits at a story scene that the game sets in several rooms
+        // Players hear wherever they are of a teammate at a story scene (see OnStoryReport)
         if (update.Kind is BossRoomUpdateKind.WaitingAtStory or BossRoomUpdateKind.StartedStory or
             BossRoomUpdateKind.LeftStory) {
             OnStoryReport(update);
