@@ -90,6 +90,33 @@ internal static class ChineseLineBreaks {
     }
 
     /// <summary>
+    /// The text in lines that each fit, broken after its spaces and where Chinese may break a line: for a text that is
+    /// drawn as wide as its longest line, which nothing else breaks.
+    /// </summary>
+    /// <param name="text">The text, without tags of rich text.</param>
+    /// <param name="fits">Whether a line is short enough.</param>
+    /// <returns>The text with its lines broken.</returns>
+    public static string InLines(string text, Func<string, bool> fits) {
+        var lines = new StringBuilder(text.Length + 4);
+        var start = 0;
+        var mayBreakAt = 0;
+        for (var i = 1; i <= text.Length; i++) {
+            if (i < text.Length && text[i - 1] != ' ' && !MayBreakBetween(text[i - 1], text[i])) {
+                continue;
+            }
+
+            if (mayBreakAt > start && !fits(text.Substring(start, i - start).TrimEnd())) {
+                lines.Append(text.Substring(start, mayBreakAt - start).TrimEnd()).Append('\n');
+                start = mayBreakAt;
+            }
+
+            mayBreakAt = i;
+        }
+
+        return lines.Append(text, start, text.Length - start).ToString();
+    }
+
+    /// <summary>
     /// Whether Chinese may break a line between two characters that are drawn one after the other.
     /// </summary>
     private static bool MayBreakBetween(char before, char after) =>

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
 using SSMP.Networking.Packet.Data;
+using SSMP.Ui.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 using SSMP.Util;
@@ -2040,11 +2041,26 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Forgets which side of the yes/no box that names items was picked last, before opening it (see
-    /// <see cref="ClearBoxChoice"/>).
+    /// How wide a line of a question of the mod's own may get in the yes/no box that names items, in the units of its
+    /// text. The board behind it is 16.9 of them wide.
     /// </summary>
-    internal static void ForgetItemBoxChoice() {
+    private const float QuestionWidth = 15.4f;
+
+    /// <summary>
+    /// Asks the local player something in the yes/no box that names items, having forgotten which side of it was picked
+    /// last (see <see cref="ClearBoxChoice"/>). The game makes the box's text as wide as its longest line, as its own
+    /// questions are short, so one of the mod's ran out of the box on both sides (the user, 12-26): it is put into
+    /// lines that the board behind it holds.
+    /// </summary>
+    internal static void AskInBox(Action yes, Action no, string question) {
         ClearBoxChoice(false);
+        if (GetPromptBox(false) is DialogueYesNoBox box) {
+            question = ChineseLineBreaks.InLines(
+                question, line => box.text.GetPreferredValues(line).x <= QuestionWidth
+            );
+        }
+
+        DialogueYesNoBox.Open(yes, no, true, question, null);
     }
 
     /// <summary>
@@ -2193,12 +2209,10 @@ internal partial class CoopSave {
 
             _partnerConfirm = shown;
             _confirmHold.Take(HeroController.instance);
-            ClearBoxChoice(false);
             var cost = DescribeCost(donation);
-            DialogueYesNoBox.Open(
+            AskInBox(
                 DonateYes,
                 No,
-                true,
                 _checkedMembers.Count <= 1
                     ? Lang.Pick(
                         $"{partnerName} wants to donate to \"{donation.GetPopupName()}\" with you. Each of you pays " +
@@ -2209,8 +2223,7 @@ internal partial class CoopSave {
                         $"{partnerName} wants to donate to \"{donation.GetPopupName()}\" with all of you. Each of you " +
                         $"pays {cost}. Agree?",
                         $"{partnerName} 想和大家一起捐赠「{donation.GetPopupName()}」，每个人各出 {cost}。同意吗？"
-                    ),
-                null
+                    )
             );
             Logger.Info($"Asked the local player to agree to the donation '{donation.name}' of {partnerName}");
             return;
@@ -2239,8 +2252,7 @@ internal partial class CoopSave {
 
             _partnerConfirm = shown;
             _confirmHold.Take(HeroController.instance);
-            ClearBoxChoice(false);
-            DialogueYesNoBox.Open(BoardYes, No, true, DescribeBoardAsk(partnerName, wishes), null);
+            AskInBox(BoardYes, No, DescribeBoardAsk(partnerName, wishes));
             Logger.Info(
                 $"Asked the local player to turn in {string.Join(", ", wishes.Select(quest => quest.name))} at the board " +
                 $"of {partnerName}"
@@ -2256,14 +2268,12 @@ internal partial class CoopSave {
 
         _partnerConfirm = shown;
         _confirmHold.Take(HeroController.instance);
-        ClearBoxChoice(false);
         // The items themselves aren't handed to the box: it greys its yes out when the local save is short of them,
         // and both players keep their own copies, so the box would often be impossible to agree to. It names them
         // instead. Nothing is taken here either, since the story items are taken in both saves once the partner goes on
-        DialogueYesNoBox.Open(
+        AskInBox(
             Yes,
             No,
-            true,
             _checkedMembers.Count <= 1
                 ? Lang.Pick(
                     $"{partnerName} wants to use up {string.Join(", ", names)} for both of you. Agree?",
@@ -2272,8 +2282,7 @@ internal partial class CoopSave {
                 : Lang.Pick(
                     $"{partnerName} wants to use up {string.Join(", ", names)} for all of you. Agree?",
                     $"{partnerName} 想用掉 {string.Join("、", names)}，大家的都会用掉。同意吗？"
-                ),
-            null
+                )
         );
         Logger.Info($"Asked the local player to agree to what {partnerName} is using up");
     }

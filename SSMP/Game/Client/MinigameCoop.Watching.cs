@@ -296,17 +296,14 @@ internal partial class MinigameCoop {
         }
 
         var name = _playerData.TryGetValue(first, out var player) ? player.Username : "";
-        CoopSave.ForgetItemBoxChoice();
-        DialogueYesNoBox.Open(
+        CoopSave.AskInBox(
             () => Answer(true),
             () => Answer(false),
-            true,
             playing > 1
                 ? Lang.Pick(
                     $"{name} and {playing - 1} more are still playing. Watch?", $"{name} 等 {playing} 人还在玩。要观战吗？"
                 )
-                : Lang.Pick($"{name} is still playing. Watch?", $"{name} 还在玩。要观战吗？"),
-            null
+                : Lang.Pick($"{name} is still playing. Watch?", $"{name} 还在玩。要观战吗？")
         );
 
         // The box sets its yes as it opens. Without one, the game had no box to open, or which box is on screen can't
