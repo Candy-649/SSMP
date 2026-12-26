@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using SSMP.Logging;
+using SSMP.Networking.Packet.Data;
 
 namespace SSMP.Networking.Packet;
 
@@ -186,6 +188,42 @@ internal abstract class BasePacket<TPacketId> where TPacketId : Enum {
         }
 
         return dropped;
+    }
+
+    /// <summary>
+    /// Moves the later half of what happened in the worlds of the players' games (see <see cref="IMadeInOrder"/>) out
+    /// of this packet, which came to more than a packet holds, into the next. All that was in such a packet was lost,
+    /// much of it reliable (the partner's log of 12-26, 22:35:50.580).
+    /// </summary>
+    /// <param name="next">The packet that goes out after this one.</param>
+    /// <returns>Whether there was a later half.</returns>
+    internal bool MoveLaterHalfTo(BasePacket<TPacketId> next) {
+        // By the numbers that each player's game gave its own, which is the order that the other side takes them in
+        var middles = NormalPacketData.Values.OfType<RawPacketDataCollection>()
+            .SelectMany(kind => kind.DataInstances.OfType<IMadeInOrder>())
+            .GroupBy(made => made.PlayerId, made => made.Order)
+            .Where(orders => orders.Count() > 1)
+            .ToDictionary(orders => orders.Key, orders => orders.OrderBy(order => order).ElementAt(orders.Count() / 2));
+
+        bool IsLater(IPacketData data) => data is IMadeInOrder made &&
+            middles.TryGetValue(made.PlayerId, out var middle) && made.Order >= middle;
+
+        foreach (var pair in NormalPacketData) {
+            if (pair.Value is not RawPacketDataCollection kind || !kind.DataInstances.Exists(IsLater)) {
+                continue;
+            }
+
+            if (!next.NormalPacketData.TryGetValue(pair.Key, out var there)) {
+                there = (IPacketData) Activator.CreateInstance(kind.GetType());
+                next.NormalPacketData[pair.Key] = there;
+            }
+
+            // Ahead of what was moved there before, which is later still
+            ((RawPacketDataCollection) there).DataInstances.InsertRange(0, kind.DataInstances.FindAll(IsLater));
+            kind.DataInstances.RemoveAll(IsLater);
+        }
+
+        return middles.Count > 0;
     }
 
     /// <summary>

@@ -85,9 +85,7 @@ internal class Packet : IPacket {
     public void WriteLength() {
         if (_buffer == null) throw new InvalidOperationException("Cannot write to Read-Only Packet");
         if (_buffer.Count > ushort.MaxValue) {
-            throw new InvalidOperationException(
-                $"Packet size ({_buffer.Count} bytes) exceeds the {ushort.MaxValue} bytes limit for normal updates, causing truncation."
-            );
+            throw new PacketTooLongException(_buffer.Count);
         }
 
         var length = (ushort) _buffer.Count;

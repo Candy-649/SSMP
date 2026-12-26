@@ -961,8 +961,9 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// Automatically fragments packets that exceed MTU size.
     /// </summary>
     private void CreateAndSendPacket() {
-        var rawPacket = new Packet.Packet();
+        Packet.Packet rawPacket;
         TOutgoing packetToSend;
+        var next = new TOutgoing();
 
         lock (Lock) {
             // Not without a word that is still to come, which goes before others in it (see HoldPacket). The last
@@ -989,7 +990,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             }
 
             try {
-                CurrentUpdatePacket.CreatePacket(rawPacket);
+                rawPacket = Write(CurrentUpdatePacket, next);
             } catch (Exception e) {
                 // What cannot be written is let go of, and said. Kept, it stayed in the packet that every later tick
                 // adds to, which then failed the same way for good: nothing was ever sent again, while the connection
@@ -1001,12 +1002,11 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
                     $"({(dropped.Count > 0 ? string.Join(", ", dropped) : "none found")}):\n{e}"
                 );
 
-                rawPacket = new Packet.Packet();
                 try {
-                    CurrentUpdatePacket.CreatePacket(rawPacket);
+                    rawPacket = Write(CurrentUpdatePacket, next);
                 } catch (Exception again) {
                     Logger.Error($"Failed to create packet again, so all that was in it is dropped:\n{again}");
-                    CurrentUpdatePacket = new TOutgoing();
+                    CurrentUpdatePacket = next;
                     Monitor.PulseAll(Lock);
                     return;
                 }
@@ -1015,7 +1015,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             // Reset the packet by creating a new instance,
             // but keep the original instance for reliability data re-sending
             packetToSend = CurrentUpdatePacket;
-            CurrentUpdatePacket = new TOutgoing();
+            CurrentUpdatePacket = next;
 
             // Numbered for the next one before any other thread can number a packet, on every transport: numbered after
             // it, a slice that went out in between had the number of this packet too, and if this one was lost, what it
@@ -1044,6 +1044,24 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         }
 
         SendWhole(rawPacket.ToArray(), packetToSend.ContainsReliableData);
+    }
+
+    /// <summary>
+    /// Writes a packet as it is sent. For as long as it comes to more than a packet holds, the later half of what
+    /// happened goes in the next, which goes out right after it.
+    /// </summary>
+    /// <param name="packet">The packet.</param>
+    /// <param name="next">The next one.</param>
+    private static Packet.Packet Write(TOutgoing packet, TOutgoing next) {
+        while (true) {
+            var raw = new Packet.Packet();
+            try {
+                packet.CreatePacket(raw);
+                return raw;
+            } catch (PacketTooLongException e) when (packet.MoveLaterHalfTo(next)) {
+                Logger.Info($"{e.Message}, so the later half of what happened goes in the next");
+            }
+        }
     }
 
     /// <summary>
