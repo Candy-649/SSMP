@@ -388,14 +388,13 @@ internal partial class CoopSave {
             );
 
             if (update.PartCount == HelloStart) {
-                PartnerLeft(player.Id, null);
+                PartnerLeft(player.Id);
             }
 
             // The games disagree about who is who, which the server hands out: something no player can fix in game
             Chat(Lang.Pick(
-                $"Your game and the game of {player.Username} don't agree on who is who, so you can't play together. " +
-                "Both of you should leave and join again.",
-                $"你的游戏和 {player.Username} 的游戏对不上身份，没法一起玩。两个人都退出重进。"
+                $"You and {player.Username} can't play together like this. Both of you should leave and join again.",
+                $"你和 {player.Username} 的游戏没对上，没法一起玩。两个人都退出重进。"
             ));
             return;
         }
@@ -506,7 +505,7 @@ internal partial class CoopSave {
             return;
         }
 
-        PartnerLeft(player.Id, Lang.Pick("left your co-op save", "退出了你们的联机存档"));
+        PartnerLeft(player.Id, leftSaveOnly: true);
     }
 
     /// <summary>
@@ -560,59 +559,28 @@ internal partial class CoopSave {
 
         SaveMarkers();
 
-        var names = JoinNames(members.Select(member => member.Username));
         Logger.Info(
             $"Checked two-player save with {string.Join(", ", members.Select(member => member.Username))}, " +
-            $"{_addedChanges} changes added"
+            $"{_addedChanges} changes added, {_differentStoryFlags} story flags as in the save of " +
+            $"{_storyFlagsFrom ?? "this player"}"
         );
-        Chat(members.Count == 1 ? GetCheckSummary(names) : GetGroupCheckSummary(names));
-    }
 
-    /// <summary>
-    /// What a player hears once the round of a co-op save finished. The saves of joining players took the host's world
-    /// as they loaded, so a round mostly finds them alike; what it adds is what changed since.
-    /// </summary>
-    private string GetCheckSummary(string partner) {
-        // Every sentence is picked whole, and the ways it can read are written out in full rather than built from a
-        // translated fragment dropped into a translated frame. A fragment reads as a sentence in English and as debris
-        // in Chinese.
-        var message = _addedChanges == 0
-            ? Lang.Pick(
-                $"Co-op save with {partner}: backed up, and your worlds match.",
-                $"和 {partner} 的联机存档：已备份，你们的世界是一致的。"
-            )
-            : Lang.Pick(
-                $"Co-op save with {partner}: backed up, and {_addedChanges} changes were added to yours. Changes in the " +
-                "room you are in show once you enter it again.",
-                $"和 {partner} 的联机存档：已备份，并合进了 {_addedChanges} 处改动。你当前所在房间的改动，要重新进这个房间才会显示。"
-            );
-        if (_differentStoryFlags > 0) {
-            // The host's save wins every round it is in. Without the host in the round, the save played longest wins,
-            // which may be anyone's.
-            message += _storyFlagsFrom != null
-                ? Lang.Pick(
-                    $" {_differentStoryFlags} story changes came from the save of {_storyFlagsFrom}.",
-                    $"有 {_differentStoryFlags} 处剧情改动按 {_storyFlagsFrom} 的存档对齐了。"
-                )
-                : IsHosting?.Invoke() == true
-                    ? Lang.Pick(
-                        $" {_differentStoryFlags} story changes went from your save to the others, as you host.",
-                        $"有 {_differentStoryFlags} 处剧情改动从你的存档传给了其他人，因为你是房主。"
-                    )
-                    : Lang.Pick(
-                        $" {_differentStoryFlags} story changes went from your save to the others.",
-                        $"有 {_differentStoryFlags} 处剧情改动从你的存档传给了其他人。"
-                    );
+        // The saves of joining players took the host's world as they loaded, so a round mostly finds them alike, which
+        // needs no word: the player hears only of what it changed in their own save. The host's story wins every round
+        // the host is in; without them, that of the save played longest does, which may be anyone's.
+        if (_addedChanges > 0) {
+            Chat(Lang.Pick(
+                $"{_addedChanges} changes came into your save. Enter this room again to see those in it.",
+                $"你的存档合进了 {_addedChanges} 处改动，这个房间里的要重新进来才看得到。"
+            ));
         }
 
-        return message;
-    }
-
-    /// <summary>
-    /// What a player hears once the round of a co-op save of more than two players finished.
-    /// </summary>
-    private string GetGroupCheckSummary(string members) {
-        return GetCheckSummary(members);
+        if (_differentStoryFlags > 0 && _storyFlagsFrom != null) {
+            Chat(Lang.Pick(
+                $"{_differentStoryFlags} changes of the story came from the save of {_storyFlagsFrom}.",
+                $"有 {_differentStoryFlags} 处剧情按 {_storyFlagsFrom} 的存档对齐了。"
+            ));
+        }
     }
 
     #region World progress

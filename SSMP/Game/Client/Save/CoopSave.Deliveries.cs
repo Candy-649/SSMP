@@ -127,15 +127,6 @@ internal partial class CoopSave {
     private readonly Dictionary<string, int> _handedInDeliveries = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The wishes that the local player completed during this session, with the packed state of each wish right after
-    /// and when. A completion of the partner's that comes for one of them while it is still so, within the time that a
-    /// dialogue of the partner's going on meanwhile can take to come (see WishTogetherTime), was made at the same time:
-    /// each player paid and was rewarded by their own turn-in. Taken for a wish that the save had completed long
-    /// before, both players heard that the other had turned in a wish that they had long completed (the user, 10-30).
-    /// </summary>
-    private readonly Dictionary<string, (int Packed, float Time)> _wishesCompletedHere = new(StringComparer.Ordinal);
-
-    /// <summary>
     /// The full wishes of the game by name, found when first needed.
     /// </summary>
     private readonly Dictionary<string, FullQuestBase> _questsByName = new(StringComparer.Ordinal);
@@ -390,13 +381,10 @@ internal partial class CoopSave {
                     broken.CarriedBy.Add(player.Id);
                     if (!broken.StillCarried) {
                         broken.StillCarried = true;
-                        Chat(
-                            Lang.Pick(
-                                $"Your delivery broke, but {player.Username} still carries theirs. If they deliver it, " +
-                                "you get the reward too.",
-                                $"你要送的东西坏了，但 {player.Username} 手上那份还在。只要对方送到，你也能拿到奖励。"
-                            )
-                        );
+                        Chat(Lang.Pick(
+                            $"Yours broke. If {player.Username} delivers theirs, you get the reward too.",
+                            $"你那份坏了，{player.Username} 送到的话你也有奖励。"
+                        ));
                     }
                 } else if (update.PartCount == DeliveryFailed) {
                     broken.FailedBy.Add(player.Id);
@@ -411,10 +399,8 @@ internal partial class CoopSave {
                         broken.Members.Select(id => _playerData.TryGetValue(id, out var member) ? member.Username : "?")
                     );
                     Chat(Lang.Pick(
-                        broken.Members.Count == 1
-                            ? $"{failed} doesn't carry this delivery either, so it failed."
-                            : $"{failed} don't carry this delivery either, so it failed.",
-                        $"{failed} 手上也没有这份要送的东西，所以这次托运失败了。"
+                        $"The delivery failed: nothing is left of the one of {failed} either.",
+                        $"{failed} 那份也没了，托运失败。"
                     ));
                 }
             }
@@ -456,19 +442,10 @@ internal partial class CoopSave {
         if (local.IsAccepted && !local.IsCompleted && IsCarriedDelivery(FindQuest(name))) {
             _brokenDeliveries.Remove(name);
             SendDeliveryAnswer(player, report, name, value, DeliveryStillCarried);
-            Chat(
-                _checkedMembers.Count <= 1
-                    ? Lang.Pick(
-                        $"{player.Username}'s delivery broke, but yours is still intact. If you deliver it, you both " +
-                        "get the reward.",
-                        $"{player.Username} 要送的东西坏了，但你那份还好好的。只要你送到，你们两个都能拿到奖励。"
-                    )
-                    : Lang.Pick(
-                        $"{player.Username}'s delivery broke, but yours is still intact. If you deliver it, you all " +
-                        "get the reward.",
-                        $"{player.Username} 要送的东西坏了，但你那份还好好的。只要你送到，大家都能拿到奖励。"
-                    )
-            );
+            Chat(Lang.Pick(
+                $"{player.Username}'s broke. If you deliver yours, everyone gets the reward.",
+                $"{player.Username} 那份坏了，你送到的话大家都有奖励。"
+            ));
             Logger.Info($"The delivery '{name}' broke for {player.Username}, but the local player still carries it");
             return;
         }
@@ -497,19 +474,14 @@ internal partial class CoopSave {
         }
 
         var wasActive = _brokenDeliveries.Remove(name) || (local.IsAccepted && !local.IsCompleted);
-        var changed = 0;
-        var accepted = 0;
-        var completed = 0;
-        ApplyPartnerWish(playerData, name, value, ref changed, ref accepted, ref completed);
-        if (changed > 0) {
+        if (ApplyPartnerWish(playerData, name, value)) {
             QuestManager.IncrementVersion();
         }
 
         SendDeliveryAnswer(player, report, name, value, DeliveryFailed);
         if (wasActive) {
             Chat(Lang.Pick(
-                $"{player.Username}'s delivery broke too, so the delivery failed.",
-                $"{player.Username} 那份也坏了，所以这次托运失败了。"
+                $"The delivery failed: {player.Username}'s broke too.", $"{player.Username} 那份也坏了，托运失败。"
             ));
         }
 
@@ -774,47 +746,6 @@ internal partial class CoopSave {
         return HoldStep(step, orig, quest, true);
     }
 
-    /// <summary>
-    /// What the local player is told when the dialogue left the step that ends a delivery wish while it waited. The
-    /// wish stays open in this save, whatever the others do: their completion is never copied here (D110), and the
-    /// wish check leaves a wish completed in one save only as it is in each (_differentWishNames). This player ends it
-    /// by talking to the same character again and reading to that step, which goes on at once as the games of members
-    /// who completed it answer yes without asking (IsWishThisSaveAlreadyHas). Until the code tidy of 12-24 the line
-    /// said that the wish would come over here once the others completed it, which nothing does.
-    /// </summary>
-    private static string GetDeliveryEndLeftMessage() {
-        return Lang.Pick(
-            "The dialogue went on without waiting, so the wish isn't completed for you yet. Talk to the same " +
-            "character again and read to this point, and it is.",
-            "对话没有停下来等，所以这个愿望在你这边还没完成；再和同一个角色把对话读到这一步就会完成。"
-        );
-    }
-
-    /// <summary>
-    /// What the local player is told when members left the game while the step that ends a delivery wish waits for
-    /// them, which then waits only for the members still there.
-    /// </summary>
-    /// <param name="names">The names of the members who left.</param>
-    private static string GetDeliveryEndGoneMessage(string names) {
-        return Lang.Pick(
-            $"{names} left for now, so this point doesn't wait for them. Once back, they complete the wish in their " +
-            "own game by reading the dialogue of the same character to this point.",
-            $"{names} 暂时不在，这一步不再等 {names}；回来后和同一个角色把对话读到这里，也会在自己那边完成。"
-        );
-    }
-
-    /// <summary>
-    /// What the local player is told when they left the room while the step that ends a delivery wish waited.
-    /// </summary>
-    /// <param name="missing">The names of the members who didn't read to it.</param>
-    private static string GetDeliveryEndSceneLeftMessage(string missing) {
-        return Lang.Pick(
-            $"You left before {missing} read to that point, so the wish isn't completed yet. Talk to the character " +
-            "again to complete it.",
-            $"{missing} 还没读到那一步你就离开了，这个愿望还没完成。再去和那个角色说话就能完成。"
-        );
-    }
-
     #endregion
 
     #region Bringing the partner
@@ -951,15 +882,11 @@ internal partial class CoopSave {
         if (SceneUtil.GetCurrentSceneName() == summon.Scene || partner.IsInLocalScene) {
             if (Vector2.Distance(hero.transform.position, GetSummonTarget(partner, summon)) <= SummonNearDistance) {
                 _summon = null;
-                Chat(Lang.Pick(
-                    $"{partner.Username} handed in what was to be delivered, which counts for you too.",
-                    $"{partner.Username} 交了要送的东西，你这份也算交了。"
-                ));
                 return;
             }
 
             StartSummonFade(hero, summon, now);
-            ChatSummoned(partner);
+            ChatHandedIn(partner);
             return;
         }
 
@@ -983,7 +910,7 @@ internal partial class CoopSave {
 
         summon.Stage = SummonStage.Loading;
         summon.StageTime = now;
-        ChatSummoned(partner);
+        ChatHandedIn(partner);
         Logger.Info(
             $"[Deliveries] Bringing the local player to the delivery of {partner.Username} in '{summon.Scene}'"
         );
@@ -992,11 +919,10 @@ internal partial class CoopSave {
     /// <summary>
     /// Tells the local player that they are brought to a delivery that a member handed in.
     /// </summary>
-    private void ChatSummoned(ClientPlayerData partner) {
+    private static void ChatHandedIn(ClientPlayerData partner) {
         Chat(Lang.Pick(
-            $"{partner.Username} handed in what was to be delivered, which counts for you too, so you are brought " +
-            "there.",
-            $"{partner.Username} 交了要送的东西，你这份也算交了，你被带过去了。"
+            $"{partner.Username} delivered it, which counts for you too.",
+            $"{partner.Username} 送到了，你这份也算送到了。"
         ));
     }
 
@@ -1106,11 +1032,7 @@ internal partial class CoopSave {
     /// </summary>
     private void SkipSummon(ClientPlayerData partner) {
         _summon = null;
-        Chat(Lang.Pick(
-            $"{partner.Username} handed in what was to be delivered, which counts for you too. You can't be brought " +
-            "there right now.",
-            $"{partner.Username} 交了要送的东西，你这份也算交了。现在没法把你带过去。"
-        ));
+        ChatHandedIn(partner);
     }
 
     /// <summary>
@@ -1176,7 +1098,6 @@ internal partial class CoopSave {
         FinishSummon();
         _brokenDeliveries.Clear();
         _handedInDeliveries.Clear();
-        _wishesCompletedHere.Clear();
         _questsByName.Clear();
     }
 

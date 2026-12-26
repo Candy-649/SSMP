@@ -246,16 +246,19 @@ internal partial class CoopSave {
                     _settledTalkGifts.Add(gift);
                 }
 
-                var name = parts.Length == 3 ? parts[2] : "an item";
-                Chat(parts[0] == TakeItemChange
-                    ? Lang.Pick(
-                        $"{player.Username} used up {name}, so yours is gone too.",
-                        $"{player.Username} 用掉了 {name}，所以你那份也没了。"
-                    )
-                    : Lang.Pick(
-                        $"{player.Username} was given {name}, so you got one too.",
-                        $"{player.Username} 拿到了 {name}，所以你也拿到了一份。"
-                    ));
+                // The game shows what this player got or lost, and one in the same room sees where it came from
+                if (!player.IsInLocalScene && parts.Length == 3 &&
+                    FindSavedItem(parts[1], parts[2])?.GetPopupName() is { } name) {
+                    Chat(parts[0] == TakeItemChange
+                        ? Lang.Pick(
+                            $"{player.Username} used up {name}, and yours is gone too.",
+                            $"{player.Username} 用掉了{name}，你那份也用掉了。"
+                        )
+                        : Lang.Pick(
+                            $"{player.Username} got {name}, and so did you.", $"{player.Username} 拿到了{name}，你也有了。"
+                        ));
+                }
+
                 Logger.Info($"Applied the story item '{change.Replace('\n', ' ')}' of the partner");
             }
         } catch (Exception e) {

@@ -179,7 +179,8 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Has a step of dialogue that begins a wish, or ends a delivery wish, wait until every member read to it too, and
-    /// says so. With all of them waiting there already it goes on, and they are told to go on as well.
+    /// says so where one of them doesn't read the same dialogue. With all of them waiting there already it goes on, and
+    /// their games are told to go on as well.
     /// </summary>
     /// <param name="step">The step.</param>
     /// <param name="orig">What runs its start.</param>
@@ -209,7 +210,6 @@ internal partial class CoopSave {
                 ForgetWishRead(wish);
             }
 
-            Chat(GetHeldStepGoesOnMessage(JoinNames(waits.Select(wait => wait.PartnerName)), members.Count, isEnd));
             Logger.Info(isEnd
                 ? $"[Deliveries] Every member waited at the step that ends '{wish}', so all go on and end it"
                 : $"Every member waited at the wish '{wish}', which a step of dialogue begins here, so all go on");
@@ -248,25 +248,13 @@ internal partial class CoopSave {
 
         _heldStep = held;
         SendToMembers(ask);
-        var missing = held.GetMissingNames();
-        var names = JoinNames(missing);
-        var read = missing.Count == 1 ? "reads" : "read";
-        var done = isEnd ? "completed" : "taken";
-        Chat(members.Count == 1
-            ? Lang.Pick(
-                $"The wish here is {done} once {names} reads to this point too, by both of you at once. What comes " +
-                "after it waits until then.",
-                isEnd
-                    ? $"要等 {names} 也读到这一步，这个愿望才会完成，你们两个一起完成；这一步后面的事也等到那时候。"
-                    : $"要等 {names} 也读到这一步，这个愿望才会接下，你们两个一起接；这一步后面的事也等到那时候。"
-            )
-            : Lang.Pick(
-                $"The wish here is {done} once {names} {read} to this point too, by all of you at once. What comes " +
-                "after it waits until then.",
-                isEnd
-                    ? $"要等 {names} 也读到这一步，这个愿望才会完成，大家一起完成；这一步后面的事也等到那时候。"
-                    : $"要等 {names} 也读到这一步，这个愿望才会接下，大家一起接；这一步后面的事也等到那时候。"
+        var names = JoinNames(held.GetMissingNames());
+        if (!held.Members.TrueForAll(member => held.HasAnswered(member.Id) || BusyPeople.ShareATalk(member.Id))) {
+            Chat(Lang.Pick(
+                $"Waiting for {names} to talk to the same character.", $"等 {names} 也来和这个角色说话。"
             ));
+        }
+
         Logger.Info(
             (isEnd ? $"[Deliveries] A step of dialogue ends the delivery '{wish}'"
                 : $"A step of dialogue begins the wish '{wish}'") +
@@ -350,8 +338,7 @@ internal partial class CoopSave {
     /// The members read to the same step: the step that waited goes on and takes the wish, or ends the delivery wish
     /// with this game's own reward, the way it would have without the wait.
     /// </summary>
-    /// <param name="message">What to tell the local player, or null to tell them nothing.</param>
-    private void ReleaseHeldStep(string? message) {
+    private void ReleaseHeldStep() {
         if (_heldStep is not { } held) {
             return;
         }
@@ -363,10 +350,6 @@ internal partial class CoopSave {
 
         // The members who waited at it answered this wait, and go on with the yes of this player that reached them
         ForgetWishWaits(held.WishKey);
-        if (message != null) {
-            Chat(message);
-        }
-
         if (IsStepLive(held.Step)) {
             Logger.Info(held.IsEnd
                 ? $"[Deliveries] Every member read to the step that ends '{held.Wish}', so it goes on and ends it"
@@ -448,20 +431,7 @@ internal partial class CoopSave {
 
         // The FSM left the step some other way, like an event of its own a moment later, or went with its scene
         if (!IsStepLive(held.Step)) {
-            var notYet = held.GetMissingNames();
-            EndHeldStep(held.IsEnd
-                ? GetDeliveryEndLeftMessage()
-                : held.Members.Count == 1
-                ? Lang.Pick(
-                    $"The dialogue went on without waiting, so the wish isn't taken yet. Once {JoinNames(notYet)} reads " +
-                    "it to the same point too, you both take it.",
-                    $"对话没有停下来等，所以这个愿望先不接。等 {JoinNames(notYet)} 也把这段对话读到同一步，你们会一起接下。"
-                )
-                : Lang.Pick(
-                    "The dialogue went on without waiting, so the wish isn't taken yet. Once everyone has read it to " +
-                    "the same point, you take it together.",
-                    "对话没有停下来等，所以这个愿望先不接。等大家都把这段对话读到同一步，你们会一起接下。"
-                ), false);
+            EndHeldStep(GetWaitEndedMessage(held), false);
             return;
         }
 
@@ -479,7 +449,7 @@ internal partial class CoopSave {
                     ? completion.IsCompleted || !completion.IsAccepted
                     : completion.IsAccepted || completion.IsCompleted) {
                 TellHeldStepIsOver(held);
-                ReleaseHeldStep(null);
+                ReleaseHeldStep();
                 return;
             }
         }
@@ -488,17 +458,17 @@ internal partial class CoopSave {
         // and one who left ends it in their own game once back (CoopSave.Deliveries).
         var gone = held.Members.Where(member => !_checkedMembers.Contains(member.Id)).ToList();
         if (gone.Count > 0) {
-            var goneNames = JoinNames(gone.Select(member => member.Name));
             if (!held.IsEnd) {
-                EndHeldStep(GetPartnerGoneMessage(goneNames, held.Members.Count), true);
+                EndHeldStep(GetWaitEndedMessage(held), true);
                 return;
             }
 
+            var goneNames = JoinNames(gone.Select(member => member.Name));
             held.Members.RemoveAll(member => !_checkedMembers.Contains(member.Id));
-            Chat(GetDeliveryEndGoneMessage(goneNames));
+            Chat(Lang.Pick($"{goneNames} left, so this doesn't wait for them.", $"{goneNames} 不在了，这里不等了。"));
             Logger.Info($"[Deliveries] {goneNames} left, so the step that ends '{held.Wish}' doesn't wait for them");
             if (held.IsAgreed) {
-                ReleaseHeldStep(null);
+                ReleaseHeldStep();
             }
 
             return;
@@ -521,38 +491,32 @@ internal partial class CoopSave {
         }
 
         if (now - Mathf.Max(held.Started, held.PartnerReadAt) > WishConfirmTimeout) {
-            var missing = JoinNames(held.GetMissingNames());
-            EndHeldStep(held.Members.Count == 1
-                ? Lang.Pick(
-                    $"{missing} didn't read to this point, so the dialogue goes on and the wish isn't taken yet. " +
-                    "Once they read this dialogue to the same point too, you both take it.",
-                    $"{missing} 还没读到这一步，对话先继续，这个愿望先不接。等 {missing} 也把这段对话读到同一步，你们会一起接下。"
-                )
-                : Lang.Pick(
-                    $"{missing} didn't read to this point, so the dialogue goes on and the wish isn't taken yet. " +
-                    "Once everyone has read this dialogue to the same point, you take it together.",
-                    $"{missing} 还没读到这一步，对话先继续，这个愿望先不接。等大家都把这段对话读到同一步，你们会一起接下。"
-                ), true);
+            EndHeldStep(GetWaitEndedMessage(held), true);
         }
     }
 
     /// <summary>
-    /// What the local player is told when members are gone while a step waits for them.
+    /// What the local player is told when the wait at a step ended without every member there: the wish isn't taken, or
+    /// the delivery wish not completed, and what that takes.
+    ///
+    /// The delivery wish stays open in this save, whatever the others do: their completion is never copied here (D110),
+    /// and the wish check leaves a wish completed in one save only as it is in each (_differentWishNames). This player
+    /// ends it by talking to the same character again and reading to that step, which goes on at once as the games of
+    /// members who completed it answer yes without asking (IsWishThisSaveAlreadyHas).
     /// </summary>
-    /// <param name="names">The names of the members who are gone.</param>
-    /// <param name="memberCount">How many members the step waited for.</param>
-    private static string GetPartnerGoneMessage(string names, int memberCount) {
-        return memberCount == 1
-            ? Lang.Pick(
-                $"{names} is gone for now, so the dialogue goes on and the wish isn't taken yet. Once they read this " +
-                "dialogue to the same point too, you both take it.",
-                $"{names} 暂时不在，对话先继续，这个愿望先不接。等 {names} 也把这段对话读到同一步，你们会一起接下。"
-            )
-            : Lang.Pick(
-                $"{names} left for now, so the dialogue goes on and the wish isn't taken yet. Once everyone has read " +
-                "this dialogue to the same point, you take it together.",
-                $"{names} 暂时不在，对话先继续，这个愿望先不接。等大家都把这段对话读到同一步，你们会一起接下。"
+    private static string GetWaitEndedMessage(HeldStep held) {
+        if (held.IsEnd) {
+            return Lang.Pick(
+                "The wish isn't completed yet. Talk to the same character once more.",
+                "这个愿望还没完成，再和那个角色说一次话。"
             );
+        }
+
+        var names = JoinNames(held.GetMissingNames());
+        return Lang.Pick(
+            $"The wish isn't taken yet. It needs {names} to have the same talk too.",
+            $"这个愿望还没接下，要等 {names} 也和同一个角色说完。"
+        );
     }
 
     /// <summary>
@@ -600,15 +564,7 @@ internal partial class CoopSave {
 
         if (agreed && wait.IsAgreed && HasReadWish(wait.Wish)) {
             TakeReadWish(wait.Wish);
-            Chat(wait.Members.Count == 1
-                ? Lang.Pick(
-                    $"{player.Username} got to the wish that you read to before, so you both took it.",
-                    $"{player.Username} 也到了你之前读到的那个愿望，你们一起接下了它。"
-                )
-                : Lang.Pick(
-                    $"{player.Username} got to the wish that you read to before, the last of you to, so you all took it.",
-                    $"{player.Username} 也到了你之前读到的那个愿望，大家都读到了，你们一起接下了它。"
-                ));
+            ChatReadWishTaken(player.Username);
         }
 
         return true;
@@ -664,16 +620,19 @@ internal partial class CoopSave {
         }
 
         TakeReadWish(wish);
-        Chat(_checkedMembers.Count <= 1
-            ? Lang.Pick(
-                $"You and {player.Username} had both read to a wish while the other couldn't hear, so you both took it.",
-                $"你和 {player.Username} 都读到过同一个愿望，之前没能对上，现在你们一起接下了它。"
-            )
-            : Lang.Pick(
-                "All of you had read to a wish while the others couldn't hear, so you all took it.",
-                "你们每个人都读到过同一个愿望，之前没能对上，现在大家一起接下了它。"
-            ));
+        ChatReadWishTaken(player.Username);
         return true;
+    }
+
+    /// <summary>
+    /// Tells the local player that the wish that they read to before is taken now, as the last member read to it too.
+    /// </summary>
+    /// <param name="name">The name of that member.</param>
+    private static void ChatReadWishTaken(string name) {
+        Chat(Lang.Pick(
+            $"{name} had the same talk too, so the wish from before is taken now.",
+            $"{name} 也说完了那段对话，之前那个愿望接下了。"
+        ));
     }
 
     /// <summary>
@@ -730,36 +689,6 @@ internal partial class CoopSave {
                 Key = held.Key
             });
         }
-    }
-
-    /// <summary>
-    /// What the local player is told when the last of the members a step waited for got there too.
-    /// </summary>
-    /// <param name="names">The names of the members who got there last.</param>
-    /// <param name="memberCount">How many members the step waited for.</param>
-    /// <param name="isEnd">Whether the step ends a delivery wish rather than begins a wish.</param>
-    private static string GetHeldStepGoesOnMessage(string names, int memberCount, bool isEnd) {
-        if (isEnd) {
-            return memberCount == 1
-                ? Lang.Pick(
-                    $"{names} got to it too, so you both complete the wish.",
-                    $"{names} 也到了这一步，你们一起完成这个愿望。"
-                )
-                : Lang.Pick(
-                    $"{names} got to it too, so you all complete the wish.",
-                    $"{names} 也到了这一步，大家一起完成这个愿望。"
-                );
-        }
-
-        return memberCount == 1
-            ? Lang.Pick(
-                $"{names} got to it too, so you both take the wish.",
-                $"{names} 也到了这一步，你们一起接下这个愿望。"
-            )
-            : Lang.Pick(
-                $"{names} got to it too, so you all take the wish.",
-                $"{names} 也到了这一步，你们一起接下这个愿望。"
-            );
     }
 
     /// <summary>

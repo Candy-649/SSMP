@@ -401,10 +401,12 @@ internal class ChatBox {
     }
 
     /// <summary>
-    /// Add a message to the chat that no player typed, which shows in gold (see <see cref="SaidColor"/>).
+    /// Add a message to the chat that no player typed, which shows in gold (see <see cref="SaidColor"/>) and goes into
+    /// the log. What a player typed never does.
     /// </summary>
     /// <param name="messageText">The text that the message should have.</param>
     public void AddMessage(string messageText) {
+        Logger.Info($"[Chat] {messageText}");
         AddLines(messageText, SaidColor);
     }
 

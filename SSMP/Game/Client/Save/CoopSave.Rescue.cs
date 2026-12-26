@@ -194,12 +194,6 @@ internal partial class CoopSave {
     private const float RescueFadeTime = 0.5f;
 
     /// <summary>
-    /// How long, after the last hit on the partner's cocoon, their game's word that they are on their feet still counts
-    /// as the answer to it, in seconds.
-    /// </summary>
-    private const float StoodUpWordTime = 10f;
-
-    /// <summary>
     /// How long to wait for the death to finish playing itself out before the screen is brought back anyway, in
     /// seconds. The death's own ending takes a little over four.
     /// </summary>
@@ -635,12 +629,6 @@ internal partial class CoopSave {
     /// was thrown away because it arrived while the player was elsewhere could never be shown at all.
     /// </summary>
     private readonly Dictionary<ushort, WaitingMember> _waitingMembers = new();
-
-    /// <summary>
-    /// The members whom the local player's last hit on their cocoon pulled up, and when, until their game says that
-    /// they are on their feet.
-    /// </summary>
-    private readonly Dictionary<ushort, float> _membersBeingPulledUp = new();
 
     /// <summary>
     /// Takes over how a death of the local player plays out.
@@ -1258,17 +1246,7 @@ internal partial class CoopSave {
             return;
         }
 
-        Chat(
-            _checkedMembers.Count <= 1
-                ? Lang.Pick(
-                    $"{name} died as well, so you are both going back to your bench.",
-                    $"{name} 也死了，两个人一起回长椅。"
-                )
-                : Lang.Pick(
-                    $"{name} died as well, so you are all going back to your benches.",
-                    $"{name} 也死了，大家一起回长椅。"
-                )
-        );
+        Chat(Lang.Pick($"{name} died as well, so it's back to the bench.", $"{name} 也死了，一起回长椅。"));
     }
 
     /// <summary>
@@ -2612,16 +2590,12 @@ internal partial class CoopSave {
 
             _lastStoodBackUpTime = Time.unscaledTime;
 
-            Chat(
-                rescue.StandUpNote ?? (
-                    rescue.HitsBy.Count > 1
-                        ? Lang.Pick("Your teammates pulled you back up.", "队友们把你拉起来了。")
-                        : Lang.Pick("Your teammate pulled you back up.", "队友把你拉起来了。")
-                )
-            );
-            Logger.Info("Pulled back up after a death instead of going to the bench");
+            // A player whom teammates pulled up sees it
+            if (rescue.StandUpNote is { } note) {
+                Chat(note);
+            }
 
-            // The member whose hit pulled this player up hears it only now that they stand
+            Logger.Info("Pulled back up after a death instead of going to the bench");
             if (GetCheckedMembers().Count > 0) {
                 SendToMembers(new CoopSaveUpdate {
                     Kind = CoopSaveUpdateKind.RescueStoodUp
@@ -3023,8 +2997,8 @@ internal partial class CoopSave {
             // Another member is still on their feet, who can pull up everyone who is down
             var standing = JoinNames(GetStandingMembers().Select(member => member.Username));
             Chat(Lang.Pick(
-                $"{player.Username} went down as well. {standing} can still pull up everyone who is down.",
-                $"{player.Username} 也倒下了。{standing} 还能把倒下的人都救起来。"
+                $"{player.Username} went down as well. {standing} can still help.",
+                $"{player.Username} 也倒下了，还有 {standing} 能救人。"
             ));
         }
 
@@ -3034,31 +3008,16 @@ internal partial class CoopSave {
             return;
         }
 
-        if (!localDown && knockedOut) {
-            Chat(
-                SceneUtil.GetCurrentSceneName() == update.Scene
-                    ? Lang.Pick(
-                        $"{player.Username} was knocked out. Go up to them and press up to pull them up.",
-                        $"{player.Username} 被打倒了。走到人旁边按上就能把人拉起来。"
-                    )
-                    : Lang.Pick(
-                        $"{player.Username} was knocked out. They lie where they fell: go up to them and press up " +
-                        "to pull them up.",
-                        $"{player.Username} 被打倒了，人就躺在倒下的地方，走过去按上就能把人拉起来。"
-                    )
-            );
-        } else if (!localDown) {
-            Chat(
-                SceneUtil.GetCurrentSceneName() == update.Scene
-                    ? Lang.Pick(
-                        $"{player.Username} died. Hit their cocoon {RescueHits} times to break them out.",
-                        $"{player.Username} 死了。攻击他们的茧 {RescueHits} 次就能把人救出来。"
-                    )
-                    : Lang.Pick(
-                        $"{player.Username} died. Their cocoon is where they fell, and {RescueHits} hits break them out.",
-                        $"{player.Username} 死了。茧就在他们倒下的地方，打 {RescueHits} 次能把人救出来。"
-                    )
-            );
+        if (!localDown) {
+            Chat(knockedOut
+                ? Lang.Pick(
+                    $"{player.Username} was knocked out. Press up beside them to pull them up.",
+                    $"{player.Username} 倒下了，走到旁边按上能把人拉起来。"
+                )
+                : Lang.Pick(
+                    $"{player.Username} died. Hit their cocoon {RescueHits} times to break them out.",
+                    $"{player.Username} 死了，打 {RescueHits} 下茧能把人救出来。"
+                ));
         }
 
         ShowMemberCocoon(player.Id);
@@ -3336,26 +3295,6 @@ internal partial class CoopSave {
 
         if (waiting.Hits >= RescueHits) {
             MarkPulledUp(playerId);
-
-            // Said once their game says that they stand: a hit that pulls them up doesn't stand them up when
-            // something comes first in their game, like this player going down right after it
-            _membersBeingPulledUp[playerId] = Time.unscaledTime;
-        }
-    }
-
-    /// <summary>
-    /// A member's game put them back on their feet. When the local player's hit pulled them up, the local player is
-    /// told now.
-    /// </summary>
-    /// <param name="player">The player the update came from.</param>
-    private void OnRescueStoodUp(ClientPlayerData player) {
-        if (!_membersBeingPulledUp.TryGetValue(player.Id, out var time)) {
-            return;
-        }
-
-        _membersBeingPulledUp.Remove(player.Id);
-        if (Time.unscaledTime - time <= StoodUpWordTime) {
-            Chat(Lang.Pick($"You pulled {player.Username} up.", $"你把 {player.Username} 拉起来了。"));
         }
     }
 
@@ -3770,7 +3709,6 @@ internal partial class CoopSave {
 
         _chaseStandUps.Clear();
         _waitingMembers.Clear();
-        _membersBeingPulledUp.Clear();
         _uiManager.CoopPrompt.Hide();
         BodiesKeptHidden.Clear();
         BodiesLyingKnockedOut.Clear();
@@ -3786,7 +3724,6 @@ internal partial class CoopSave {
         RemoveRescueTarget(playerId);
         ForgetChaseDeath(playerId);
         _waitingMembers.Remove(playerId);
-        _membersBeingPulledUp.Remove(playerId);
         ForgetLyingBody(playerId);
     }
 

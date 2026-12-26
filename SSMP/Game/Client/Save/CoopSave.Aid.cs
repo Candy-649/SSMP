@@ -54,12 +54,4 @@ internal partial class CoopSave {
         update.WishNames.Add(flag);
         return update;
     }
-
-    /// <summary>
-    /// Whether the yes that waits for the answer with a key asks a character to help.
-    /// </summary>
-    private bool IsAidHold(ulong key) {
-        return _wishConfirm is { } held && held.Key == key &&
-               held.WishKey.StartsWith(WishConfirmAid + "\n", StringComparison.Ordinal);
-    }
 }

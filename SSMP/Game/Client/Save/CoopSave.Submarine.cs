@@ -233,10 +233,7 @@ internal partial class CoopSave {
         }
 
         wheel.Told = trip;
-        Chat(Lang.Pick(
-            $"{player.Username} picked where to go, and the submarine takes you along.",
-            $"{player.Username} 选好了目的地，潜艇带你一起过去。"
-        ));
+        Chat(Lang.Pick($"{player.Username} picked where to go.", $"{player.Username} 选好了目的地。"));
     }
 
     /// <summary>

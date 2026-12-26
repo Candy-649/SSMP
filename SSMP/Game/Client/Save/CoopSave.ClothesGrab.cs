@@ -199,10 +199,7 @@ internal partial class CoopSave {
 
         var jump = InputHandler.Instance is { } inputHandler ? PromptKeyName(inputHandler.inputActions.Jump) : "Jump";
         Chat(Lang.Pick(
-            $"Waiting for {names} to reach for theirs, to take them back together. {jump} to stop waiting.",
-            _checkedMembers.Count <= 1
-                ? $"等 {names} 也伸手，两个人一起抢回来。按 {jump} 不等了。"
-                : $"等 {names} 也伸手，大家一起抢回来。按 {jump} 不等了。"
+            $"Waiting for {names} to reach for theirs. {jump} to stop waiting.", $"等 {names} 也伸手。按 {jump} 不等了。"
         ));
     }
 
@@ -293,16 +290,13 @@ internal partial class CoopSave {
                     Logger.Info($"{player.Username} reached for their clothes too, so everyone takes them back now");
                     ReleaseClothesGrab();
                 } else {
-                    Chat(Lang.Pick(
-                        $"{player.Username} reached for theirs too. Still waiting for the others.",
-                        $"{player.Username} 也伸手了，还在等其他人。"
-                    ));
+                    Chat(Lang.Pick("Still waiting for the others.", "还在等其他人。"));
                 }
 
                 break;
             case ClothesGrabNotReady:
                 _membersReadyToGrab.Remove(player.Id);
-                Chat(Lang.Pick($"{player.Username} stopped waiting.", $"{player.Username} 不等了。"));
+                ChatNoLongerWaits(player.Username);
                 break;
             case ClothesGrabStarted:
                 // The member doesn't wait anymore once their grab started, and a local player who still waits goes
@@ -353,7 +347,6 @@ internal partial class CoopSave {
             }
 
             Logger.Info("Stopped waiting for the members to take the clothes back together");
-            Chat(Lang.Pick("You stopped waiting.", "不等了。"));
         } catch (Exception e) {
             Logger.Error($"Could not follow taking the clothes back:\n{e}");
         }

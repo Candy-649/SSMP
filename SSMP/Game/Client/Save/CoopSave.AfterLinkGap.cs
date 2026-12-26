@@ -19,7 +19,7 @@ internal partial class CoopSave {
     /// How long the creatures cannot hurt the local player once things come again after a gap, in seconds. On 11-04 the
     /// last of what had been held up on the way came 0.4 s after the first packet.
     /// </summary>
-    public const float KeptOffAfterGap = 1.5f;
+    private const float KeptOffAfterGap = 1.5f;
 
     /// <summary>
     /// Until when the creatures cannot hurt the local player (see <see cref="KeepCreaturesOff"/>), by the clock that

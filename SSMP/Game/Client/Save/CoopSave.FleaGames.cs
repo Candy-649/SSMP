@@ -47,12 +47,6 @@ internal partial class CoopSave {
     private const string SeaGameScene = "Bay_Open_Sea";
 
     /// <summary>
-    /// What an ask about the game out at sea names after the name of the room: the character who runs it, who stands
-    /// at the top of their room (see <see cref="CreateFleaGameConfirm"/>).
-    /// </summary>
-    private const string SeaGameKeeper = "Bay Boatbug Game Pre";
-
-    /// <summary>
     /// The path of the place of the contest of throwing pins, which its character stands under: what an ask about it
     /// names after the name of the room (see <see cref="CreateFleaGameConfirm"/>).
     /// </summary>
@@ -116,12 +110,6 @@ internal partial class CoopSave {
     private static bool IsPinGameWish(string wish) => wish.EndsWith("/" + PinGamePlace, StringComparison.Ordinal);
 
     /// <summary>
-    /// Whether an ask about starting a game that each player plays on their own is about the game out at sea, by the
-    /// game it names.
-    /// </summary>
-    private static bool IsSeaGameWish(string wish) => wish.EndsWith("/" + SeaGameKeeper, StringComparison.Ordinal);
-
-    /// <summary>
     /// Whether the character of the contest of throwing pins would offer the local player a round if they talked to it
     /// now. It reads the save the way the character's own dialogue does (its Convo state machine, from "Met?"): no
     /// round once it has nothing left to pay out, nor once the player has won the second round while the last one is
@@ -152,22 +140,9 @@ internal partial class CoopSave {
         }
 
         SendConfirmAnswer(player.Id, update.Key, true, YesWithoutPlaying);
-        Chat(Lang.Pick(
-            $"{player.Username} wants to start the pin contest. It can't be started on your side right now, so they " +
-            "don't wait for you.",
-            $"{player.Username} 想开始扔飞镖的比赛。你这边现在开不了，所以不用等你。"
-        ));
         Logger.Info(
             $"Agreed to the pin contest of {player.Username} without playing, since it offers the local player no round"
         );
         return true;
-    }
-
-    /// <summary>
-    /// Whether the yes that waits for the answer with a key is the start of a game that each player plays on their own.
-    /// </summary>
-    private bool IsFleaGameHold(ulong key) {
-        return _wishConfirm is { } held && held.Key == key &&
-               held.WishKey.StartsWith(WishConfirmFleaGame + "\n", StringComparison.Ordinal);
     }
 }

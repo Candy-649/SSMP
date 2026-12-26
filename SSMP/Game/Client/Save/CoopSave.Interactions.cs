@@ -1058,8 +1058,7 @@ internal partial class CoopSave {
         }
 
         Chat(Lang.Pick(
-            $"{partnerName} already paid for this, so it opens for you too.",
-            $"{partnerName} 已经付过了，所以这边对你也打开了。"
+            $"{partnerName} paid for this, so it is open for you too.", $"{partnerName} 付过了，你这边也开了。"
         ));
         Logger.Info($"Closed the prompt of mechanism '{fsm.Name}', which {partnerName} used first");
         return true;
@@ -1343,26 +1342,15 @@ internal partial class CoopSave {
         if (returned == 0) {
             // What the story takes for good is gone for both players, so there is nothing to give back
             if (shared > 0) {
-                Chat(
-                    _checkedMembers.Count <= 1
-                        ? Lang.Pick(
-                            $"{partnerName} {how}, and what you gave is used up for both of you.",
-                            $"{partnerName}{how}，你交的东西两个人一起用掉了。"
-                        )
-                        : Lang.Pick(
-                            $"{partnerName} {how}, and what you gave is used up for all of you.",
-                            $"{partnerName}{how}，你交的东西大家一起用掉了。"
-                        )
-                );
+                Chat(Lang.Pick(
+                    $"{partnerName} {how}, and what you gave is used up too.", $"{partnerName} {how}，你交的也用掉了。"
+                ));
             }
 
             return;
         }
 
-        Chat(Lang.Pick(
-            $"{partnerName} {how}, so you got your payment back.",
-            $"{partnerName}{how}，所以你付的东西退回来了。"
-        ));
+        Chat(Lang.Pick($"{partnerName} {how}, so you got yours back.", $"{partnerName} {how}，你的退回来了。"));
         Logger.Info($"Gave back the payment for a mechanism that the partner {how}");
     }
 

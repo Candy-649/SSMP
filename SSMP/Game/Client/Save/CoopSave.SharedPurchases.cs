@@ -173,7 +173,7 @@ internal partial class CoopSave {
 
                 Chat(Lang.Pick(
                     $"{player.Username} bought {update.StateName}, and you have it too.",
-                    $"{player.Username}买下了{update.StateName}，你这边也有了。"
+                    $"{player.Username} 买下了{update.StateName}，你这边也有了。"
                 ));
             }
         } catch (Exception e) {
@@ -215,8 +215,8 @@ internal partial class CoopSave {
 
         var buyer = _remotePurchases.TryGetValue(flag, out var first) ? first.Name : GetPartnerName();
         Chat(Lang.Pick(
-            $"{buyer} has already bought {item.DisplayName}, so you paid nothing.",
-            $"{buyer}已经买下了{item.DisplayName}，这次没有收你的钱。"
+            $"{buyer} already bought {item.DisplayName}, so you paid nothing.",
+            $"{buyer} 已经买下了{item.DisplayName}，没收你的钱。"
         ));
         Logger.Info($"Not buying '{item.DisplayName}' again: {buyer} bought it for both saves already");
         return noStock;

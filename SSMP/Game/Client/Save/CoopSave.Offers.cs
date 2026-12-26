@@ -75,13 +75,6 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether the yes that waits for the answer with a key answers a creature's prompt.
-    /// </summary>
-    private bool IsOfferHold(ulong key) {
-        return _wishConfirm is { } held && held.Key == key && IsOfferWishKey(held.WishKey);
-    }
-
-    /// <summary>
     /// Whether what a wait is matched on is a creature's prompt.
     /// </summary>
     private static bool IsOfferWishKey(string wishKey) {

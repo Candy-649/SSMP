@@ -471,9 +471,8 @@ internal partial class CoopSave {
             var names = JoinNames(GetOthersOnServer().Select(player => player.Username));
             Logger.Info($"The hosted save in slot {slot} became a co-op save with {names}");
             Chat(Lang.Pick(
-                $"{names} joined your game, so this save is a co-op save now: it opens with another player on the " +
-                "server, and the world of those who join follows yours.",
-                $"{names} 加入了你的游戏，这个存档成了联机存档：之后要有别人在服务器上才能打开，加入的人世界都按你的进度走。"
+                "This save is a co-op save now: it opens only with another player.",
+                "这个存档成了联机存档，以后要有人一起才能打开。"
             ));
         }
 
@@ -601,24 +600,9 @@ internal partial class CoopSave {
             var loading = JoinNames(
                 members.Where(member => !_checkedMembers.Contains(member.Id)).Select(member => member.Username)
             );
+            // A line on the screen says so for as long as it lasts (UpdateHoldPrompt)
             var allThere = members.Count == marker.Members.Count;
             Logger.Info($"Two-player save waits for {(allThere ? loading : absent)}");
-            Chat(
-                allThere
-                    ? Lang.Pick(
-                        $"Waiting for {loading} to load your {SaveWord()}.",
-                        $"正在等 {loading} 进入你们的{SaveWord()}。"
-                    )
-                    : atBench
-                        ? Lang.Pick(
-                            $"Your {SaveWord()} waits for {absent}. You can't get up until they are back.",
-                            $"你们的{SaveWord()}在等 {absent}。他们回来之前你起不来。"
-                        )
-                        : Lang.Pick(
-                            $"Your {SaveWord()} waits for {absent}. You can't move until they are back.",
-                            $"你们的{SaveWord()}在等 {absent}。他们回来之前你动不了。"
-                        )
-            );
         }
 
         // The bench keeps a seated hero without control, so control is only taken away from a bench. In every frame, as
@@ -907,11 +891,6 @@ internal partial class CoopSave {
             ResetCheck();
             _highestCheckKey = 0;
         }
-
-        Chat(Lang.Pick(
-            $"{player.Username} is here. Your {SaveWord()} continues once they have loaded a save.",
-            $"{player.Username} 来了。等对方也进了存档，你们的{SaveWord()}就能继续。"
-        ));
     }
 
     /// <summary>
@@ -946,7 +925,7 @@ internal partial class CoopSave {
         LetGoOfHoldsOf(id, username);
 
         if (_memberChecks.ContainsKey(id) || _checkedMembers.Contains(id)) {
-            PartnerLeft(id, Lang.Pick("left", "离开了"), username);
+            PartnerLeft(id, username);
 
             // Members who are still checked with each other keep the keys of their round
             if (_checkedMembers.Count == 0) {
@@ -960,9 +939,10 @@ internal partial class CoopSave {
     /// are still checked with each other keep in step until they sit on a bench; with none of them left, the round ends.
     /// </summary>
     /// <param name="id">The ID of the member.</param>
-    /// <param name="how">How they left, for the message, or null for no message.</param>
     /// <param name="username">Their name, for a member who is already gone from the players.</param>
-    private void PartnerLeft(ushort id, string? how, string? username = null) {
+    /// <param name="leftSaveOnly">Whether they left the save and are still on the server, which the local player is
+    /// told of.</param>
+    private void PartnerLeft(ushort id, string? username = null, bool leftSaveOnly = false) {
         if (!_memberChecks.TryGetValue(id, out var check) && !_checkedMembers.Contains(id)) {
             return;
         }
@@ -973,12 +953,7 @@ internal partial class CoopSave {
         // A step of dialogue that waits for them to begin a wish goes on without the wish, which waits for them to
         // read to it too. One that ends a delivery wish waits on for the members still there (CoopSave.WishRead).
         if (_heldStep is { IsEnd: false } heldStep && heldStep.IsAsked(id)) {
-            EndHeldStep(
-                GetPartnerGoneMessage(
-                    heldStep.Members.Find(member => member.Id == id).Name ?? name ?? "?", heldStep.Members.Count
-                ),
-                true
-            );
+            EndHeldStep(GetWaitEndedMessage(heldStep), true);
         }
 
         // Before the member is forgotten: a question of theirs still on screen is answered back to them, and a
@@ -1026,11 +1001,9 @@ internal partial class CoopSave {
             _interruptName = name;
         }
 
-        if (wasChecked && how != null && GetCurrentMarker() != null) {
-            Chat(Lang.Pick(
-                $"{name} {how}. Your {SaveWord()} waits for them at the next bench you sit on.",
-                $"{name} {how}。你们的{SaveWord()}会在你下次坐上长椅时等他们。"
-            ));
+        // Who left the server is told of already (ClientManager.OnPlayerDisconnect)
+        if (wasChecked && leftSaveOnly && GetCurrentMarker() != null) {
+            Chat(Lang.Pick($"{name} left the save.", $"{name} 退出了存档。"));
         }
     }
 
@@ -1275,7 +1248,7 @@ internal partial class CoopSave {
                 OnRescueLost(player);
                 break;
             case CoopSaveUpdateKind.RescueStoodUp:
-                OnRescueStoodUp(player);
+                Logger.Info($"{player.Username} is back on their feet");
                 break;
             case CoopSaveUpdateKind.MachineRound:
                 OnMachineRound(player, update);
@@ -1571,7 +1544,7 @@ internal partial class CoopSave {
         var prompt = _uiManager.CoopPrompt;
 
         // A held player owns this line, because being unable to move with no idea why is the worst thing this mod
-        // can do to someone. The chat line that the hold writes is invisible to anyone playing with chat closed.
+        // can do to someone, and a chat line is invisible to anyone playing with chat closed.
         if (!_held || !IsInGame()) {
             // Neither held nor waiting at a board for the members (CoopSave.WishCopyCheck). The line of a player who
             // lies down is shown after this, by the wait they lie in (LieDown)
@@ -1627,10 +1600,8 @@ internal partial class CoopSave {
 
         Logger.Info($"{player.Username} made their save a normal save, so their game turns down the check");
         Chat(Lang.Pick(
-            $"{player.Username} made their save a normal save, so you are not in one co-op save now. It becomes one " +
-            $"again when {player.Username} goes to the menu and loads it again.",
-            $"{player.Username} 把存档变回了普通存档，所以你们现在不在同一个联机存档里。" +
-            $"{player.Username} 回主菜单再进一次这个存档，就会重新变成联机存档。"
+            $"{player.Username} made their save a normal save. To play on together, they load it again from the menu.",
+            $"{player.Username} 把存档变回了普通存档。想接着一起玩，要对方回主菜单重进一次。"
         ));
     }
 
@@ -2235,13 +2206,6 @@ internal partial class CoopSave {
                 .Where(match => match.Player == null || !_checkedMembers.Contains(match.Player.Id))
                 .Select(match => match.Player?.Username ?? match.Member.Name)
         );
-    }
-
-    /// <summary>
-    /// What a co-op save is called in messages, however many play it.
-    /// </summary>
-    private static string SaveWord() {
-        return Lang.Pick("co-op save", "联机存档");
     }
 
     /// <summary>

@@ -72,8 +72,7 @@ internal partial class BossRoomCoop {
     /// tells of their own share only to the players in their scene, so this game may not have heard of it yet.
     /// </summary>
     private static string TalkStoryPaidMessage => Lang.Pick(
-        "Handed over. This starts once everyone has handed theirs over and is next to it.",
-        "交好了。等每个人都交了自己那份、也都走到它旁边，才会开始。"
+        "Handed over. Now the others have to.", "交好了，等其他人也来交。"
     );
 
     /// <summary>
@@ -81,16 +80,14 @@ internal partial class BossRoomCoop {
     /// player is next to its character.
     /// </summary>
     private static string TalkStoryGatherMessage => Lang.Pick(
-        "Everyone has handed theirs over: this starts once everyone is next to it.",
-        "大家都交好了，等所有人都走到它旁边就开始。"
+        "This starts once everyone is next to it.", "都交好了，人都走到它旁边就开始。"
     );
 
     /// <summary>
     /// The message for a player who hasn't handed over their share of what a story scene takes, as a teammate does.
     /// </summary>
     private static string TalkStoryTeammatePaidMessage => Lang.Pick(
-        "A teammate handed over what it asks for: this starts once everyone has handed theirs over.",
-        "队友交了它要的东西，每个人都交了才会开始。"
+        "A teammate handed over what it asks for. You have to as well.", "队友交了它要的东西，你也要交。"
     );
 
     /// <summary>
@@ -98,8 +95,7 @@ internal partial class BossRoomCoop {
     /// character, as it starts in the game of another player in the room.
     /// </summary>
     private static string TalkStoryComeMessage => Lang.Pick(
-        "It has started for a teammate: walk up to it to watch it too.",
-        "队友那边已经开始了，走到它旁边就能一起看。"
+        "It has started. Walk up to it to watch it too.", "已经开始了，走到它旁边一起看。"
     );
 
     /// <summary>

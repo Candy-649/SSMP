@@ -218,8 +218,6 @@ internal partial class CoopSave {
 
         try {
             var changed = 0;
-            var accepted = 0;
-            var completed = 0;
             var refused = 0;
             for (var i = 0; i < update.WishNames.Count && i < update.WishValues.Count; i++) {
                 var name = update.WishNames[i];
@@ -245,12 +243,12 @@ internal partial class CoopSave {
                 }
 
                 var before = playerData.QuestCompletionData.GetData(name);
-                ApplyPartnerWish(playerData, name, value, ref changed, ref accepted, ref completed);
+                if (ApplyPartnerWish(playerData, name, value)) {
+                    changed++;
+                }
+
                 if (RefuseUncarriedDelivery(playerData, name, before)) {
                     refused++;
-                    if (!before.IsAccepted) {
-                        accepted--;
-                    }
                 }
             }
 
@@ -261,28 +259,8 @@ internal partial class CoopSave {
             QuestManager.IncrementVersion();
             Logger.Info($"Added {changed} changes of the wish log from {player.Username}");
 
-            if (accepted > 0 || completed > 0) {
-                var what = accepted > 0 && completed > 0
-                    ? Lang.Pick(
-                        $"accepted {CountWishes(accepted)} and completed {CountWishes(completed)}",
-                        $"接了 {CountWishes(accepted)}，还完成了 {CountWishes(completed)}"
-                    )
-                    : accepted > 0
-                        ? Lang.Pick($"accepted {CountWishes(accepted)}", $"接了 {CountWishes(accepted)}")
-                        : Lang.Pick($"completed {CountWishes(completed)}", $"完成了 {CountWishes(completed)}");
-                Chat(Lang.Pick(
-                    $"{player.Username} {what}. Your wish log has the same now.",
-                    $"{player.Username} {what}。你的愿望记录现在也一样了。"
-                ));
-            }
-
             if (refused > 0) {
-                Chat(
-                    Lang.Pick(
-                        $"{player.Username} accepted a delivery whose item you don't carry, so it isn't accepted for you.",
-                        $"{player.Username} 接了一个托运，但你身上没有那件东西，所以你这边没有接下。"
-                    )
-                );
+                ChatDeliveryNotTaken(player.Username);
             }
         } catch (Exception e) {
             LogWishError(e);
@@ -290,18 +268,21 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Tells the local player that a member took a delivery whose item they don't have, so it isn't taken here.
+    /// </summary>
+    private static void ChatDeliveryNotTaken(string name) {
+        Chat(Lang.Pick(
+            $"{name} accepted a delivery, which isn't accepted for you.", $"{name} 接了一个托运，你这边没有接下。"
+        ));
+    }
+
+    /// <summary>
     /// Applies the packed state of a wish from the partner to the local wish log. What the local player has seen stays,
     /// except that a wish that the partner accepted shows as new. A wish that the check left completed in only one of
     /// the saves only takes whether it is accepted, so the completion of one save isn't copied.
     /// </summary>
-    private void ApplyPartnerWish(
-        PlayerData playerData,
-        string name,
-        int value,
-        ref int changed,
-        ref int accepted,
-        ref int completed
-    ) {
+    /// <returns>Whether that changed the local wish log.</returns>
+    private bool ApplyPartnerWish(PlayerData playerData, string name, int value) {
         var wish = playerData.QuestCompletionData.GetData(name);
         var next = UnpackCompletion(value, wish.HasBeenSeen);
         if (_differentWishNames.Contains(name)) {
@@ -312,23 +293,16 @@ internal partial class CoopSave {
         // The known state is the local one, which may keep what the partner's doesn't share
         if (PackCompletion(next) == PackCompletion(wish)) {
             _knownWishes[name] = PackCompletion(wish);
-            return;
+            return false;
         }
 
         _knownWishes[name] = PackCompletion(next);
         if (next.IsAccepted && !wish.IsAccepted) {
             next.HasBeenSeen = false;
-            if (!next.IsCompleted) {
-                accepted++;
-            }
-        }
-
-        if (next.IsCompleted && !wish.IsCompleted) {
-            completed++;
         }
 
         playerData.QuestCompletionData.SetData(name, next);
-        changed++;
+        return true;
     }
 
     /// <summary>
@@ -468,12 +442,6 @@ internal partial class CoopSave {
     /// Packs the state of a rumour that both players share: whether it is accepted.
     /// </summary>
     private static int PackRumour(QuestRumourData.Data data) => RumourEntry | (data.IsAccepted ? WishAccepted : 0);
-
-    /// <summary>
-    /// "a wish" or the number of wishes, for messages.
-    /// </summary>
-    private static string CountWishes(int count) =>
-        Lang.Pick(count == 1 ? "a wish" : $"{count} wishes", $"{count} 个愿望");
 
     /// <summary>
     /// Tells in the log that syncing the wish log threw.

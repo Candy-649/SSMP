@@ -1299,19 +1299,23 @@ internal partial class CoopSave {
     /// </summary>
     private static string GetJoinSummary(PendingJoin join) {
         var report = join.Report;
-        var given = report.Items + report.Rewards + report.Shards + report.Spools;
-        return given == 0
-            ? Lang.Pick(
-                $"Your save follows the world of {join.HostName} now, and it was backed up first.",
-                $"你的存档已按 {join.HostName} 的世界对齐，进入前做过备份。"
-            )
-            : Lang.Pick(
-                $"Your save follows the world of {join.HostName} now, and it was backed up first. You got " +
-                $"{report.Items} things they found, {report.Rewards} rewards of wishes they completed, " +
-                $"{report.Shards} mask shards and {report.Spools} spool pieces.",
-                $"你的存档已按 {join.HostName} 的世界对齐，进入前做过备份。补给你：房主找到的东西 {report.Items} 件，" +
-                $"房主完成的愿望奖励 {report.Rewards} 份，面具碎片 {report.Shards} 个，灵丝轴碎片 {report.Spools} 个。"
-            );
+        var given = new List<string>();
+        foreach (var (count, english, chinese) in new[] {
+                     (report.Items, "things", "件东西"),
+                     (report.Rewards, "rewards", "份愿望奖励"),
+                     (report.Shards, "mask shards", "个面具碎片"),
+                     (report.Spools, "spool pieces", "个灵丝轴碎片")
+                 }) {
+            if (count > 0) {
+                given.Add(Lang.Pick($"{count} {english}", $"{count} {chinese}"));
+            }
+        }
+
+        var got = string.Join(Lang.Pick(", ", "、"), given);
+        return Lang.Pick(
+            $"Your save follows the world of {join.HostName} now, and was backed up first.",
+            $"你的存档已按 {join.HostName} 的世界对齐，有备份。"
+        ) + (given.Count > 0 ? Lang.Pick($" You got {got}.", $"补给你 {got}。") : "");
     }
 
     /// <summary>

@@ -59,6 +59,17 @@ internal static class BusyPeople {
         typeof(PlayMakerNPC).GetField("secondaryFsms", BindingFlags.Instance | BindingFlags.NonPublic);
 
     /// <summary>
+    /// Whether another player is in a talk with a character that this game's own player is in a talk with too, each in
+    /// their own game. What waits for one of them there needs no word in the chat (the user, 12-26): both see it.
+    /// </summary>
+    /// <param name="player">The number of the other player.</param>
+    internal static bool ShareATalk(ushort player) {
+        return Talkers.Things.Any(
+            person => Talkers.IsHeldBy(person, player) && Talkers.IsHeldBy(person, LocalPlayer)
+        );
+    }
+
+    /// <summary>
     /// Whether anyone is in a talk now.
     /// </summary>
     internal static bool Any => Parts.Count > 0;

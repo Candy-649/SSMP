@@ -141,36 +141,16 @@ internal partial class CoopSave {
     /// <param name="counter">What the wish counts it with.</param>
     private static string DescribeShortCopy(string? who, int amount, int needed, QuestTargetCounter? counter) {
         if (amount < 0) {
-            return Lang.Pick(
-                $"{who}'s game didn't say what they carry for this.",
-                $"{who} 那边没说身上有多少。"
-            );
+            return Lang.Pick($"{who}'s game didn't say what they carry.", $"{who} 那边没说身上有多少。");
         }
 
-        var rosaries = counter is QuestTargetCurrency { CurrencyType: CurrencyType.Money };
-        if (who == null) {
-            return rosaries
-                ? Lang.Pick(
-                    $"You have only {amount} of the {needed} loose rosaries this takes (rosaries on strings only count " +
-                    "once they are broken off).",
-                    $"你身上的念珠只有 {amount}/{needed}（念珠串不算，要先拆开）。"
-                )
-                : Lang.Pick(
-                    $"You have only {amount} of the {needed} this takes.",
-                    $"你身上只有 {amount}/{needed}。"
-                );
-        }
-
-        return rosaries
+        var has = who == null ? Lang.Pick("You have", "你身上") : Lang.Pick($"{who} has", $"{who} 身上");
+        return counter is QuestTargetCurrency { CurrencyType: CurrencyType.Money }
             ? Lang.Pick(
-                $"{who} has only {amount} of the {needed} loose rosaries this takes (rosaries on strings only count " +
-                "once they are broken off).",
-                $"{who} 身上的念珠只有 {amount}/{needed}（念珠串不算，要先拆开）。"
+                $"{has} only {amount} of {needed} rosaries (not counting those on strings).",
+                $"{has}的念珠只有 {amount}/{needed}（串着的不算）。"
             )
-            : Lang.Pick(
-                $"{who} has only {amount} of the {needed} this takes.",
-                $"{who} 身上只有 {amount}/{needed}。"
-            );
+            : Lang.Pick($"{has} only {amount} of {needed}.", $"{has}只有 {amount}/{needed}。");
     }
 
     /// <summary>
@@ -389,7 +369,7 @@ internal partial class CoopSave {
             return false;
         }
 
-        if (WhyNotAgreed(resumed, Lang.Pick("so the wishes stay on the board", "所以愿望先留在板子上")) is not { } why) {
+        if (WhyNotAgreed(resumed) is not { } why) {
             return true;
         }
 
@@ -402,26 +382,19 @@ internal partial class CoopSave {
     /// or null when every one of them agreed.
     /// </summary>
     /// <param name="hold">What waited.</param>
-    /// <param name="so">What comes of it, for the message.</param>
-    private string? WhyNotAgreed(BoardHold hold, string so) {
+    private string? WhyNotAgreed(BoardHold hold) {
         // A member who came into the save while the others were asked would pay without having been asked
         var unasked = GetCheckedMembers().FindAll(member => !hold.IsAsked(member.Id));
         if (unasked.Count > 0) {
             var newNames = JoinNames(unasked.Select(member => member.Username));
             Logger.Info($"No {hold.What}, because {newNames} came in after the question");
-            return Lang.Pick(
-                $"{newNames} came in while the others were asked, {so}. Do it again to ask everyone.",
-                $"{newNames} 是刚进来的，还没问过，{so}。再来一次就会问到所有人。"
-            );
+            return Lang.Pick($"{newNames} just came in. Do it again.", $"{newNames} 刚进来，再来一次。");
         }
 
         foreach (var (id, name) in hold.Members) {
             if (hold.No.TryGetValue(id, out var no)) {
                 Logger.Info($"No {hold.What}, because {name} answered {DescribeAnswerForLog(no)}");
-                return DescribeNoNobodyGave(name, no.Part) ?? Lang.Pick(
-                    $"{name} didn't agree, {so}.",
-                    $"{name} 没有同意，{so}。"
-                );
+                return DescribeNo(name, no.Part);
             }
         }
 
@@ -432,10 +405,7 @@ internal partial class CoopSave {
 
         var names = JoinNames(silent);
         Logger.Info($"No {hold.What}, because the games of {names} didn't answer");
-        return Lang.Pick(
-            $"No answer came from the game of {names} (the connection may be lagging), {so}. Try again in a moment.",
-            $"没及时收到 {names} 那边的回应（可能是网络卡了），{so}。过一会儿再试。"
-        );
+        return DescribeNo(names, NoBecauseNoAnswer);
     }
 
     /// <summary>
@@ -469,15 +439,8 @@ internal partial class CoopSave {
                 if (notices < MaxShortCopyNotices) {
                     notices++;
                     var wish = quest.GetPopupName();
-                    Chat(DescribeShortCopy(name, amount, needed, counter) + (resumed.Members.Count == 1
-                        ? Lang.Pick(
-                            $" So \"{wish}\" stays on the board this time. Both of you pay one to hand it in.",
-                            $"所以「{wish}」这次留在板子上没交。要交的话，你们两个各出一份。"
-                        )
-                        : Lang.Pick(
-                            $" So \"{wish}\" stays on the board this time. Each of you pays one to hand it in.",
-                            $"所以「{wish}」这次留在板子上没交。要交的话，每个人各出一份。"
-                        )));
+                    Chat(Lang.Pick($"\"{wish}\" stays on the board. ", $"「{wish}」没交成。") +
+                         DescribeShortCopy(name, amount, needed, counter));
                 }
 
                 break;
@@ -613,10 +576,7 @@ internal partial class CoopSave {
         SendToMembers(ask);
 
         var names = JoinNames(members.Select(member => member.Username));
-        Chat(Lang.Pick(
-            $"Waiting for {names} to agree to donate together.",
-            $"正在等 {names} 同意一起捐。"
-        ));
+        Chat(Lang.Pick($"Waiting for {names} to agree.", $"等 {names} 同意一起捐。"));
         Logger.Info($"The donation '{quest.name}' waits for {names} to agree, asked in a box wherever they are");
 
         // Last, so that nothing above throwing can leave the donation both declined and waiting
@@ -637,15 +597,7 @@ internal partial class CoopSave {
                 continue;
             }
 
-            Chat(DescribeShortCopy(name, amount, needed, counter) + (resumed.Members.Count == 1
-                ? Lang.Pick(
-                    " So nothing was donated. Both of you pay the donation.",
-                    "所以这次没捐。捐赠需要你们两个各出一份。"
-                )
-                : Lang.Pick(
-                    " So nothing was donated. Each of you pays the donation.",
-                    "所以这次没捐。捐赠需要每个人各出一份。"
-                )));
+            Chat(DescribeShortCopy(name, amount, needed, counter));
             Logger.Info(
                 $"The donation '{quest.name}' didn't go through, because {name} has " +
                 (amount < 0 ? "an amount that their game didn't say" : $"{amount}") + $" of the {needed} it takes"
@@ -653,7 +605,7 @@ internal partial class CoopSave {
             return false;
         }
 
-        if (WhyNotAgreed(resumed, Lang.Pick("so nothing was donated", "所以这次没捐")) is not { } why) {
+        if (WhyNotAgreed(resumed) is not { } why) {
             return true;
         }
 
@@ -705,9 +657,8 @@ internal partial class CoopSave {
             hold.AgreedWithoutBox.Add(player.Id);
         }
 
-        var missing = hold.GetMissingNames();
-        if (missing.Count > 0) {
-            ChatStillWaiting(player.Username, missing);
+        if (!hold.IsAnswered) {
+            ChatStillWaiting(hold);
         }
 
         return true;
@@ -774,15 +725,7 @@ internal partial class CoopSave {
             return null;
         }
 
-        return DescribeShortCopy(player.Username, amount, needed, counter) + (_checkedMembers.Count <= 1
-            ? Lang.Pick(
-                " So nothing was taken. Both of you pay one to hand it in.",
-                "所以什么都没拿走。要交的话，你们两个各出一份。"
-            )
-            : Lang.Pick(
-                " So nothing was taken. Each of you pays one to hand it in.",
-                "所以什么都没拿走。要交的话，每个人各出一份。"
-            ));
+        return DescribeShortCopy(player.Username, amount, needed, counter);
     }
 
     /// <summary>

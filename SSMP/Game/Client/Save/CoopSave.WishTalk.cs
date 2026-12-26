@@ -49,13 +49,6 @@ internal partial class CoopSave {
     private const float WishTalkMaxTime = 600f;
 
     /// <summary>
-    /// How long, in seconds, after the local player completed a wish a completion of the partner's for it counts as
-    /// made at the same time (see _wishesCompletedHere): as long as a dialogue of the partner's that went on meanwhile can
-    /// take to come.
-    /// </summary>
-    private const float WishTogetherTime = WishTalkMaxTime + WishTalkEndDelay;
-
-    /// <summary>
     /// How long, in seconds, the character that the partner talks to stays locked for the local player at most.
     /// </summary>
     private const float PartnerTalkTimeout = 300f;
@@ -958,20 +951,7 @@ internal partial class CoopSave {
         // delivery wish. The save remembers that its player read to a wish to begin, and nothing that came after the
         // step ran, so nothing goes on. A delivery wish stays open until its player talks to the character again.
         if (_heldStep is { } held) {
-            var missing = JoinNames(held.GetMissingNames());
-            EndHeldStep(held.IsEnd
-                ? GetDeliveryEndSceneLeftMessage(missing)
-                : held.Members.Count == 1
-                ? Lang.Pick(
-                    $"You left before {missing} read to that point, so the wish isn't taken yet. Once they read " +
-                    "that dialogue to the same point too, you both take it.",
-                    $"{missing} 还没读到那一步你就离开了，这个愿望先不接。等 {missing} 也把那段对话读到同一步，你们会一起接下。"
-                )
-                : Lang.Pick(
-                    $"You left before {missing} read to that point, so the wish isn't taken yet. Once everyone has " +
-                    "read that dialogue to the same point, you take it together.",
-                    $"{missing} 还没读到那一步你就离开了，这个愿望先不接。等大家都把那段对话读到同一步，你们会一起接下。"
-                ), false);
+            EndHeldStep(GetWaitEndedMessage(held), false);
         }
 
         // A question of a member waiting to be shown here stays: it is about their dialogue, not this room
@@ -1028,10 +1008,7 @@ internal partial class CoopSave {
                 // Its dialogue stands at a step that waits for the members, and talking to it again could move it on
                 // without them (CoopSave.WishRead)
                 var missing = JoinNames(held.GetMissingNames());
-                Chat(Lang.Pick(
-                    $"Waiting for {missing} to read to the same point.",
-                    $"正在等 {missing} 也读到同一步。"
-                ));
+                Chat(Lang.Pick($"Waiting for {missing} to finish this talk.", $"等 {missing} 也说完这段对话。"));
                 allowed = false;
             } else if (_everChecked && GetCurrentMarker() is { } marker && self is PlayMakerNPC npc) {
                 allowed = TryStartWishTalk(npc, marker);
@@ -1133,52 +1110,32 @@ internal partial class CoopSave {
         List<ClientPlayerData> members,
         out List<ClientPlayerData> away
     ) {
-        away = members.FindAll(member => GetWishTalkAbsence(member) != null);
-        var missing = MatchMembers(marker)
+        away = members.FindAll(member => !IsCloseBy(member));
+        var absent = MatchMembers(marker)
             .Where(match => match.Player == null || !_checkedMembers.Contains(match.Player.Id))
             .Select(match => match.Member.Name)
+            .Concat(away.Select(member => member.Username))
             .ToList();
-        if (missing.Count > 0) {
-            var names = JoinNames(missing);
-            return Lang.Pick($"This wish needs {names} here too.", $"这个愿望也需要 {names} 在场。");
+        if (absent.Count == 0) {
+            return null;
         }
 
-        if (away.Count <= 1) {
-            return away.Count == 0 ? null : GetWishTalkAbsence(away[0]);
-        }
-
-        var awayNames = JoinNames(away.Select(member => member.Username));
-        return away.Exists(member => !member.IsInLocalScene || member.PlayerObject == null)
-            ? Lang.Pick(
-                $"This wish needs {awayNames} here too. Come back together.",
-                $"这个愿望也需要 {awayNames} 在场。一起回来吧。"
-            )
-            : Lang.Pick(
-                $"{awayNames} need to come closer for this wish.",
-                $"{awayNames} 要再靠近一点才能弄这个愿望。"
-            );
+        var names = JoinNames(absent);
+        return Lang.Pick($"This talk needs {names} close by too.", $"要 {names} 也在旁边才能说这段话。");
     }
 
     /// <summary>
-    /// Why a member can't join key dialogue now, for the message to the local player, or null if they can.
+    /// Whether a member is close enough to the local player to join key dialogue.
     /// </summary>
-    private static string? GetWishTalkAbsence(ClientPlayerData partner) {
+    private static bool IsCloseBy(ClientPlayerData member) {
         var hero = HeroController.instance;
-        var avatar = partner.PlayerObject;
-        if (!partner.IsInLocalScene || avatar == null || hero == null) {
-            return Lang.Pick(
-                $"This wish needs {partner.Username} here too. Come back together.",
-                $"这个愿望也需要 {partner.Username} 在场。一起回来吧。"
-            );
+        var avatar = member.PlayerObject;
+        if (!member.IsInLocalScene || avatar == null || hero == null) {
+            return false;
         }
 
         var offset = avatar.transform.position - hero.transform.position;
-        return Mathf.Abs(offset.x) > WishTalkRangeX || Mathf.Abs(offset.y) > WishTalkRangeY
-            ? Lang.Pick(
-                $"{partner.Username} needs to come closer for this wish.",
-                $"{partner.Username} 要再靠近一点才能弄这个愿望。"
-            )
-            : null;
+        return Mathf.Abs(offset.x) <= WishTalkRangeX && Mathf.Abs(offset.y) <= WishTalkRangeY;
     }
 
     private static CoopSaveUpdate CreateWishTalkUpdate(ushort targetId, string scene, string path, ushort kind) {
@@ -1616,8 +1573,8 @@ internal partial class CoopSave {
             switch (update.PartCount) {
                 case WishTalkRefused:
                     Chat(Lang.Pick(
-                        $"{player.Username} wants to talk about a wish, which needs you close by.",
-                        $"{player.Username} 想聊一个愿望，需要你靠近一点。"
+                        $"{player.Username} waits for you to come and talk to a character together.",
+                        $"{player.Username} 等你过去一起和角色说话。"
                     ));
                     break;
                 case WishTalkEnded:
@@ -1694,12 +1651,6 @@ internal partial class CoopSave {
             // What throws here must not stop the action of the game that ends the wish, which would keep the hero
             // without control
             try {
-                if (PlayerData.instance is { } playerData) {
-                    _wishesCompletedHere[self.name] = (
-                        PackCompletion(playerData.QuestCompletionData.GetData(self.name)), Time.unscaledTime
-                    );
-                }
-
                 AddTalkWish(self);
                 if (_boardCompletionDepth > 0) {
                     RecordBoardReward(self);
@@ -1874,15 +1825,9 @@ internal partial class CoopSave {
             // A hand-in of a delivery changes no wish, and what it took and set counts as it is (CoopSave.Deliveries)
             var anyApplies = count == 0;
             var anyNewApplies = false;
-            var anyCompleted = false;
             var completionApplies = false;
             var brokenApplies = false;
-            var turnedInHere = false;
-            var completedHere = false;
-            var endedTogether = false;
             var changed = 0;
-            var accepted = 0;
-            var completed = 0;
             var refused = 0;
             for (var i = 0; i < count; i++) {
                 var name = update.WishNames[i];
@@ -1905,21 +1850,6 @@ internal partial class CoopSave {
 
                 // A wish that the local player turns in at a board at the same time is paid and rewarded there
                 var isTurnedInHere = isCompletion && !before.IsCompleted && IsTurningInAtBoard(name);
-                turnedInHere |= isTurnedInHere;
-
-                // A wish that the local player completed at the same time, in their own dialogue or at their own
-                // board, was paid and rewarded there, as the partner's was in their game. A delivery wish ends so in
-                // every game, at the step that waited for all, which said that they complete it together.
-                if (isCompletion && before.IsCompleted && _wishesCompletedHere.TryGetValue(name, out var done) &&
-                    done.Packed == packedBefore && Time.unscaledTime - done.Time <= WishTogetherTime) {
-                    _wishesCompletedHere.Remove(name);
-                    completedHere = true;
-                    endedTogether |= FindQuest(name) is { } ended && IsDeliveryWish(ended);
-                    Logger.Info(
-                        $"'{name}' was completed here too, {Time.unscaledTime - done.Time:0.0} s before the turn-in of " +
-                        $"{player.Username} came: each paid and was rewarded by their own"
-                    );
-                }
 
                 // A delivery whose item broke for the local player is rewarded when the partner delivers it, also when
                 // the break completed it without a reward, as long as the wish stayed as the break left it
@@ -1927,6 +1857,12 @@ internal partial class CoopSave {
                                broken.Value == packedBefore;
                 if (isCompletion) {
                     _brokenDeliveries.Remove(name);
+                }
+
+                // A wish that the local player completed too, like at the same time in their own dialogue or at their
+                // own board, was paid and rewarded there, as the partner's was in their game
+                if (isCompletion && before.IsCompleted && !isBroken) {
+                    Logger.Info($"'{name}' was completed here before the turn-in of {player.Username} came");
                 }
 
                 // A delivery that the partner accepted isn't accepted for a local player whom the dialogue doesn't give
@@ -1945,10 +1881,11 @@ internal partial class CoopSave {
                               (isCompletion ? !before.IsCompleted : !before.IsAccepted || before.IsCompleted));
                 anyApplies |= applies[i];
                 anyNewApplies |= applies[i];
-                anyCompleted |= isCompletion;
                 completionApplies |= isCompletion && applies[i];
                 brokenApplies |= isBroken && applies[i];
-                ApplyPartnerWish(playerData, name, value, ref changed, ref accepted, ref completed);
+                if (ApplyPartnerWish(playerData, name, value)) {
+                    changed++;
+                }
 
                 // Local dialogue that takes in the same wish, like with the same character, doesn't reward it again
                 if (isCompletion && applies[i] && _wishTalk is { } talk && FindQuest(name) is { } quest &&
@@ -1995,9 +1932,6 @@ internal partial class CoopSave {
             foreach (var pair in lastBefore) {
                 if (RefuseUncarriedDelivery(playerData, pair.Key, pair.Value)) {
                     refusedAfter++;
-                    if (!pair.Value.IsAccepted) {
-                        accepted--;
-                    }
                 }
             }
 
@@ -2007,61 +1941,30 @@ internal partial class CoopSave {
 
             refused += refusedAfter;
 
-            if (brokenApplies) {
-                Chat(Lang.Pick(
-                    $"{player.Username} delivered what broke for you, so you got the reward too.",
-                    $"{player.Username} 把你那份坏掉的东西送到了，所以你也拿到了奖励。"
-                ));
-            } else if (completionApplies) {
-                Chat(Lang.Pick(
-                    $"{player.Username} turned in a wish with you. You paid your own copy and got the reward too.",
-                    $"{player.Username} 和你一起交了一个愿望。你出了自己那份，也拿到了奖励。"
-                ));
-            } else if (turnedInHere) {
-                Chat(
-                    Lang.Pick(
-                        $"{player.Username} turned in the same wish at the same time. You pay your copy and get the reward " +
-                        "once, at your board.",
-                        $"{player.Username} 和你同时交了同一个愿望。你出自己那份，奖励只在你这块板子上拿一次。"
-                    )
-                );
-            } else if (completedHere) {
-                if (!endedTogether) {
-                    Chat(
-                        Lang.Pick(
-                            $"{player.Username} turned in the same wish at the same time. You each paid your own " +
-                            "copy and got your own reward.",
-                            $"{player.Username} 和你同时交了同一个愿望。你们各自出了自己那份，也各自拿到了奖励。"
-                        )
-                    );
-                }
-            } else if (anyCompleted) {
-                Chat(
-                    Lang.Pick(
-                        $"{player.Username} turned in a wish that your save had completed already, so you didn't pay or " +
-                        "get the reward again.",
-                        $"{player.Username} 交的这个愿望你的存档早就完成了，所以你没有再出一份，也没有再拿奖励。"
-                    )
-                );
-            } else if (anyNewApplies && items > 0) {
-                Chat(Lang.Pick(
-                    $"{player.Username} accepted a wish with you, and you got what came with it too.",
-                    $"{player.Username} 和你一起接了一个愿望，附带的东西你也拿到了。"
-                ));
-            } else if (accepted > 0) {
-                Chat(Lang.Pick(
-                    $"{player.Username} accepted {CountWishes(accepted)}. Your wish log has the same now.",
-                    $"{player.Username} 接了 {CountWishes(accepted)}。你的愿望记录现在也一样了。"
-                ));
+            // Only for what a member took or turned in somewhere else: who is in the room was there for it, as every
+            // player is for the wishes of the main story, and the wish log marks what is new (the user, 12-26)
+            var accepted = lastBefore.Count(
+                pair => !pair.Value.IsAccepted &&
+                        playerData.QuestCompletionData.GetData(pair.Key) is { IsAccepted: true, IsCompleted: false }
+            );
+            if (!player.IsInLocalScene && (completionApplies || accepted > 0)) {
+                var what = brokenApplies
+                    ? Lang.Pick("delivered it", "送到了")
+                    : completionApplies
+                        ? Lang.Pick("turned in a wish", "交了一个愿望")
+                        : accepted == 1
+                            ? Lang.Pick("accepted a wish", "接了一个愿望")
+                            : Lang.Pick($"accepted {accepted} wishes", $"接了 {accepted} 个愿望");
+                var gained = completionApplies
+                    ? Lang.Pick(", and you got the reward too", "，你也拿到了奖励")
+                    : items > 0
+                        ? Lang.Pick(", and you got what came with it too", "，附带的东西你也拿到了")
+                        : "";
+                Chat($"{player.Username} {what}{gained}{Lang.Pick(".", "。")}");
             }
 
             if (refused > 0) {
-                Chat(
-                    Lang.Pick(
-                        $"{player.Username} accepted a delivery whose item you didn't get, so it isn't accepted for you.",
-                        $"{player.Username} 接了一个托运，但那件东西你没拿到，所以你这边没有接下。"
-                    )
-                );
+                ChatDeliveryNotTaken(player.Username);
             }
 
             Logger.Info(count == 0

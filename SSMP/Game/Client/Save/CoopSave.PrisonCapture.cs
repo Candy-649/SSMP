@@ -430,8 +430,8 @@ internal partial class CoopSave {
                 hero,
                 $"the capture came {PendingHoldTimeout} s ago, and they still can't be moved",
                 Lang.Pick(
-                    $"{held.Name} is in the prison, and you are taken there as soon as you can be moved.",
-                    $"{held.Name} 已经被关进去了，你一能动就会被带进去。"
+                    $"{held.Name} is in the prison, and you are taken there soon.",
+                    $"{held.Name} 被关进去了，你马上也会被带去。"
                 )
             );
             return;

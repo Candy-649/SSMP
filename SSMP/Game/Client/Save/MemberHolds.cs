@@ -60,6 +60,13 @@ internal sealed class MemberHolds<TKey> where TKey : notnull {
     }
 
     /// <summary>
+    /// Whether a member holds a thing.
+    /// </summary>
+    public bool IsHeldBy(TKey thing, ushort member) {
+        return _holders.TryGetValue(thing, out var members) && members.Contains(member);
+    }
+
+    /// <summary>
     /// How many members hold a thing.
     /// </summary>
     public int CountOf(TKey thing) {

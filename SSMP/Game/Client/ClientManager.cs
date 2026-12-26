@@ -1266,21 +1266,14 @@ internal class ClientManager {
             _coopSave.KeepCreaturesOff(gap);
         }
 
-        var keptOffText = Lang.Pick(
-            $"for the next {CoopSave.KeptOffAfterGap:0.#} s the creatures that jump ahead cannot hurt you",
-            $"接下来 {CoopSave.KeptOffAfterGap:0.#} 秒里闪过来的怪伤不到你"
-        );
         if (_linkStallTold) {
             _linkStallTold = false;
             if (_netClient.IsConnected) {
-                UiManager.InternalChatBox.AddMessage(keptOff
-                    ? Lang.Pick($"Reconnected to the host, and {keptOffText}", $"和房主重新连上了，{keptOffText}")
-                    : Lang.Pick("Reconnected to the host", "和房主重新连上了"));
+                UiManager.InternalChatBox.AddMessage(Lang.Pick("Reconnected to the host.", "和房主重新连上了。"));
             }
         } else if (keptOff) {
             UiManager.InternalChatBox.AddMessage(Lang.Pick(
-                $"Nothing came from the host for {gap:F0} s: {keptOffText}",
-                $"和房主之间断了 {gap:F0} 秒，{keptOffText}"
+                $"Nothing came from the host for {gap:F0} s.", $"刚才和房主断了 {gap:F0} 秒。"
             ));
         }
     }
@@ -1299,8 +1292,7 @@ internal class ClientManager {
 
         _linkStallTold = true;
         UiManager.InternalChatBox.AddMessage(Lang.Pick(
-            "Lost the connection to the host, reconnecting (back to the main menu after a minute without it)",
-            "和房主的连接断了，正在重连（断满一分钟就回主菜单）"
+            "Lost the connection to the host, reconnecting...", "和房主断开了，正在重连……"
         ));
     }
 
@@ -1317,9 +1309,7 @@ internal class ClientManager {
         }
 
         UiManager.InternalChatBox.AddMessage(Lang.Pick(
-            $"Lost the connection to '{username}', waiting for them to reconnect " +
-            "(they time out after a minute without it)",
-            $"和 {username} 的连接断了，正在等对方重连（断满一分钟算掉线）"
+            $"Lost the connection to {username}, waiting for them...", $"和 {username} 断开了，正在等对方重连……"
         ));
     }
 

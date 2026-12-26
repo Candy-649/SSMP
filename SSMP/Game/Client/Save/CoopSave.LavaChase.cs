@@ -1754,19 +1754,9 @@ internal partial class CoopSave {
             return;
         }
 
-        // Beside the local player when nobody else on their feet is in that room to stand them up
-        var besideYou = !IsStandingMemberIn(update.Scene);
-        Chat(
-            besideYou
-                ? Lang.Pick(
-                    $"{player.Username} went down. They will stand up beside you in a moment.",
-                    $"{player.Username} 倒下了，马上会在你身边站起来。"
-                )
-                : Lang.Pick(
-                    $"{player.Username} went down. They will stand up beside a teammate on their feet in a moment.",
-                    $"{player.Username} 倒下了，马上会在一个站着的队友身边站起来。"
-                )
-        );
+        Chat(Lang.Pick(
+            $"{player.Username} went down, and stands up again in a moment.", $"{player.Username} 倒下了，马上会站起来。"
+        ));
     }
 
     /// <summary>

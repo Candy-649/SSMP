@@ -224,14 +224,6 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether the yes that waits for the answer with a key is the start of a race.
-    /// </summary>
-    private bool IsRaceHold(ulong key) {
-        return _wishConfirm is { } held && held.Key == key &&
-               held.WishKey.StartsWith(WishConfirmRace + "\n", StringComparison.Ordinal);
-    }
-
-    /// <summary>
     /// Whether a wish of the local wish log belongs to the race that runs, and waits for it to end before it goes to
     /// the members.
     /// </summary>
@@ -371,12 +363,7 @@ internal partial class CoopSave {
         if (room.Count == 0) {
             _raceStarted = true;
             var away = JoinNames(members.Select(member => member.Username));
-            Chat(Lang.Pick(
-                members.Count == 1
-                    ? $"{away} isn't in this room, so you race alone."
-                    : $"{away} aren't in this room, so you race alone.",
-                $"{away} 不在这个房间，你自己跑。"
-            ));
+            Chat(Lang.Pick($"You race without {away}.", $"{away} 不在，你自己跑。"));
             return false;
         }
 
@@ -386,12 +373,6 @@ internal partial class CoopSave {
             _raceStarted = true;
             SendRace(null, RaceReady);
             var names = JoinNames(room.Select(member => member.Username));
-            Chat(Lang.Pick(
-                room.Count == 1
-                    ? $"{names} is at the start line too. Race together!"
-                    : $"{names} are at the start line too. Race together!",
-                $"{names} 也在起跑线上了，一起跑！"
-            ));
             Logger.Info($"{names} were at the start line first, so the race starts at once");
             return false;
         }
@@ -399,10 +380,7 @@ internal partial class CoopSave {
         _raceHold = new RaceHold(RaceStartLineState, RaceFinishedEvent, true);
         SendRace(null, RaceReady);
         var missing = JoinNames(waiting.Select(member => member.Username));
-        Chat(Lang.Pick(
-            $"Waiting for {missing} to reach the start line too (at most a minute)...",
-            $"等 {missing} 也到起跑线再一起开跑（最多等一分钟）……"
-        ));
+        Chat(Lang.Pick($"Waiting for {missing} at the start line...", $"等 {missing} 也到起跑线……"));
         Logger.Info($"Waiting at the start line for {missing}");
         return true;
     }
@@ -450,12 +428,7 @@ internal partial class CoopSave {
             _raceHold = new RaceHold(state, eventName, false);
             var names = JoinNames(racing.Select(member => member.Username));
             Chat(Lang.Pick(
-                _checkedMembers.Count <= 1
-                    ? $"You didn't beat the racer. If {names} does, you both win."
-                    : $"You didn't beat the racer. If {names} does, you all win.",
-                _checkedMembers.Count <= 1
-                    ? $"你没赢过对手。只要 {names} 赢了，就算你们都赢。"
-                    : $"你没赢过对手。只要 {names} 有人赢了，就算大家都赢。"
+                $"You didn't beat the racer. It's up to {names} now!", $"你没赢，就看 {names} 的了！"
             ));
             Logger.Info($"Holding '{eventName}' of the race until {names} are done");
             return true;
@@ -494,32 +467,16 @@ internal partial class CoopSave {
                     if (room.Count == 0) {
                         var goneNames = GetRaceMemberNamesNotHere(members);
                         var gone = goneNames.Count == 0 ? Lang.Pick("Your partner", "队友") : JoinNames(goneNames);
-                        ReleaseRaceHold(fsm, Lang.Pick(
-                            goneNames.Count <= 1
-                                ? $"{gone} isn't in this room any more, so you race alone."
-                                : $"{gone} aren't in this room any more, so you race alone.",
-                            $"{gone} 不在这个房间了，你先自己跑。"
-                        ));
+                        ReleaseRaceHold(fsm, Lang.Pick($"You race without {gone}.", $"{gone} 不在，你自己跑。"));
                     } else if (waiting.Count == 0) {
                         // Those who were waited for and left the room aren't waited for any more
                         RaceTogetherWith(room);
-                        ReleaseRaceHold(fsm, Lang.Pick(
-                            "Everyone in this room is at the start line. Race together!",
-                            "这个房间里的人都到起跑线了，一起跑！"
-                        ));
+                        ReleaseRaceHold(fsm, null);
                     } else if (Time.unscaledTime - held.Since > RaceStartTimeout) {
                         var ready = room.FindAll(member => IsAtRaceStartLine(member.Id));
                         RaceTogetherWith(ready);
                         var missing = JoinNames(waiting.Select(member => member.Username));
-                        ReleaseRaceHold(fsm, ready.Count == 0
-                            ? Lang.Pick(
-                                $"{missing} didn't reach the start line, so you race alone.",
-                                $"{missing} 一直没到起跑线，你先自己跑。"
-                            )
-                            : Lang.Pick(
-                                $"{missing} didn't reach the start line, so you race without them.",
-                                $"{missing} 一直没到起跑线，你们先跑。"
-                            ));
+                        ReleaseRaceHold(fsm, Lang.Pick($"You race without {missing}.", $"{missing} 没到，先跑了。"));
                     }
 
                     return;
@@ -537,16 +494,12 @@ internal partial class CoopSave {
                             : left.Select(member => member.Username).ToList();
                         var gone = goneNames.Count == 0 ? Lang.Pick("Your partner", "队友") : JoinNames(goneNames);
                         ReleaseRaceHold(fsm, Lang.Pick(
-                            goneNames.Count <= 1
-                                ? $"{gone} isn't in this room any more, so this race is lost."
-                                : $"{gone} aren't in this room any more, so this race is lost.",
-                            $"{gone} 不在这个房间了，这一轮算输。"
+                            $"This race is lost, as {gone} left the room.", $"{gone} 不在了，这一轮算输。"
                         ));
                     } else {
                         var names = JoinNames(racers.Select(member => member.Username));
                         ReleaseRaceHold(fsm, Lang.Pick(
-                            $"{names} didn't beat the racer either, so this race is lost.",
-                            $"{names} 也没赢过对手，这一轮算输。"
+                            $"{names} didn't beat the racer either, so this race is lost.", $"{names} 也没赢，这一轮算输。"
                         ));
                     }
                 }
@@ -580,7 +533,9 @@ internal partial class CoopSave {
     /// <summary>
     /// Sends on the event that waited.
     /// </summary>
-    private void ReleaseRaceHold(Fsm fsm, string message) {
+    /// <param name="fsm">The racer.</param>
+    /// <param name="message">What to tell the local player, or null to tell them nothing.</param>
+    private void ReleaseRaceHold(Fsm fsm, string? message) {
         if (_raceHold is not { } held) {
             return;
         }
@@ -590,7 +545,10 @@ internal partial class CoopSave {
             _raceStarted = true;
         }
 
-        Chat(message);
+        if (message != null) {
+            Chat(message);
+        }
+
         Logger.Info($"Sending on '{held.EventName}' of the race, which waited for the members");
         _releasingRaceEvent = true;
         try {
@@ -663,10 +621,7 @@ internal partial class CoopSave {
         );
         if (racing.Count > 0) {
             var names = JoinNames(racing.Select(member => member.Username));
-            Chat(Lang.Pick(
-                racing.Count == 1 ? $"You beat the racer, so {names} wins too!" : $"You beat the racer, so {names} win too!",
-                $"你赢了对手，{names} 也算赢！"
-            ));
+            Chat(Lang.Pick($"You won, and so did {names}!", $"你赢了，{names} 也算赢！"));
         }
     }
 
@@ -695,12 +650,7 @@ internal partial class CoopSave {
                     _raceWonBy.Add(player.Id);
                     if (first) {
                         Chat(Lang.Pick(
-                            _checkedMembers.Count <= 1
-                                ? $"{player.Username} beat the racer, so you both win!"
-                                : $"{player.Username} beat the racer, so you all win!",
-                            _checkedMembers.Count <= 1
-                                ? $"{player.Username} 赢了对手，算你们都赢！"
-                                : $"{player.Username} 赢了对手，算大家都赢！"
+                            $"{player.Username} won, and so did you!", $"{player.Username} 赢了，你也算赢！"
                         ));
                     }
 
@@ -713,16 +663,10 @@ internal partial class CoopSave {
 
                     _raceOutMembers.Add(player.Id);
                     if (_raceHold == null && _raceStarted && !_raceWonHere && _racingMembers.Contains(player.Id)) {
-                        var others = GetMembersStillRacing();
-                        Chat(others.Count == 0
-                            ? Lang.Pick(
-                                $"{player.Username} didn't beat the racer. It's up to you now!",
-                                $"{player.Username} 没赢过对手，就看你的了！"
-                            )
-                            : Lang.Pick(
-                                $"{player.Username} didn't beat the racer. It's up to the rest of you now!",
-                                $"{player.Username} 没赢过对手，就看你们的了！"
-                            ));
+                        Chat(Lang.Pick(
+                            $"{player.Username} didn't beat the racer. It's up to you now!",
+                            $"{player.Username} 没赢，就看你{(GetMembersStillRacing().Count == 0 ? "" : "们")}的了！"
+                        ));
                     }
 
                     Logger.Info($"{player.Username} is out of the race");
@@ -747,18 +691,12 @@ internal partial class CoopSave {
             var waiting = room.FindAll(member => !IsAtRaceStartLine(member.Id));
             if (waiting.Count > 0) {
                 var missing = JoinNames(waiting.Select(member => member.Username));
-                Chat(Lang.Pick(
-                    $"{player.Username} is at the start line too. Still waiting for {missing}.",
-                    $"{player.Username} 也到起跑线了。还在等 {missing}。"
-                ));
+                Chat(Lang.Pick($"Still waiting for {missing}.", $"还在等 {missing}。"));
                 return;
             }
 
             RaceTogetherWith(room);
-            ReleaseRaceHold(fsm, Lang.Pick(
-                $"{player.Username} is at the start line too. Race together!",
-                $"{player.Username} 也到起跑线了，一起跑！"
-            ));
+            ReleaseRaceHold(fsm, null);
             return;
         }
 

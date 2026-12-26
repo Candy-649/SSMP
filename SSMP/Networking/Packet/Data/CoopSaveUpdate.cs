@@ -624,9 +624,8 @@ internal enum CoopSaveUpdateKind : byte {
     TollBench,
 
     /// <summary>
-    /// The sender was waiting to be pulled back up and is now on their feet again. The member whose hit pulled them up
-    /// is told only then, since a hit that pulls them up doesn't stand them up when something comes first in their
-    /// game.
+    /// The sender was waiting to be pulled back up and is now on their feet again, which the server goes by for who
+    /// comes into their scene (ServerPlayerData).
     /// </summary>
     RescueStoodUp,
 
