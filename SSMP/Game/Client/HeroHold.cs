@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using SSMP.Util;
 
 namespace SSMP.Game.Client;
 
@@ -103,12 +104,13 @@ internal sealed class HeroHold(bool isSafe) {
     }
 
     /// <summary>
-    /// Whether the game has the hero to itself right now, like during a death, a hazard or a scene change, after which
-    /// it gives control back itself, or the hero is lying down waiting to be pulled up.
+    /// Whether the game has the hero, or the Knight whom the player plays, to itself right now, like during a death, a
+    /// hazard or a scene change, after which it gives control back itself, or the hero is lying down waiting to be
+    /// pulled up.
     /// </summary>
     public static bool IsTakenByGame(HeroController hero) {
         return hero.cState.dead || PlayerTargetRegistry.IsPlayerDown(hero.gameObject) || hero.cState.hazardDeath ||
-               hero.cState.hazardRespawning || hero.cState.transitioning ||
+               hero.cState.hazardRespawning || hero.cState.transitioning || LocalKnight.IsTakenByGame ||
                (global::GameManager.instance != null && global::GameManager.instance.IsInSceneTransition);
     }
 

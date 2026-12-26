@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Reflection;
 using UnityEngine;
 
@@ -31,8 +32,18 @@ internal static class LocalKnight {
     /// </summary>
     private static readonly PropertyInfo? InstanceProperty = ControllerType?.GetProperty("UnsafeInstance");
     private static readonly FieldInfo? NoControlField = ControllerType?.GetField("controlReqlinquished");
-    private static readonly MethodInfo? SetDamageModeMethod =
-        ControllerType?.GetMethod("SetDamageMode", [typeof(int)]);
+    private static readonly FieldInfo? StatesField = ControllerType?.GetField("cState");
+    private static readonly FieldInfo[] TakenStates = [
+        .. new[] { "dead", "hazardDeath", "hazardRespawning", "transitioning" }
+            .Select(name => StatesField?.FieldType.GetField(name)).OfType<FieldInfo>()
+    ];
+
+    /// <summary>
+    /// The one that takes the kind of damage by name, as the one that takes a number leaves out what keeps him whole
+    /// while he still blinks from a hit.
+    /// </summary>
+    private static readonly MethodInfo? SetDamageModeMethod = ControllerType?.GetMethods()
+        .First(method => method.Name == "SetDamageMode" && method.GetParameters()[0].ParameterType.IsEnum);
     private static readonly MethodInfo? FaceRightMethod = ControllerType?.GetMethod("FaceRight");
     private static readonly MethodInfo? FaceLeftMethod = ControllerType?.GetMethod("FaceLeft");
 
@@ -51,16 +62,28 @@ internal static class LocalKnight {
     public static GameObject BodyOf(HeroController hero) => Body is { } knight ? knight : hero.gameObject;
 
     /// <summary>
-    /// Whether the player steers him, rather than a scene, a talk, a bench or a death having him.
+    /// Whether the player steers him, rather than a scene, a talk, a bench, a death or the way to another room having
+    /// him.
     /// </summary>
     public static bool IsSteered =>
-        Body != null && NoControlField?.GetValue(InstanceProperty!.GetValue(null)) is false;
+        Body != null && NoControlField?.GetValue(InstanceProperty!.GetValue(null)) is false && !IsTakenByGame;
+
+    /// <summary>
+    /// Whether the player plays him and the game has him to itself: in a death, a hazard or on the way to another room,
+    /// none of which takes his control as a scene does.
+    /// </summary>
+    public static bool IsTakenByGame =>
+        Body != null && StatesField!.GetValue(InstanceProperty!.GetValue(null)) is { } states &&
+        TakenStates.Any(state => state.GetValue(states) is true);
 
     /// <summary>
     /// Has nothing hurt him, or things hurt him as usual again.
     /// </summary>
     public static void SetSafe(bool safe) {
-        SetDamageModeMethod?.Invoke(InstanceProperty!.GetValue(null), [safe ? HurtByNothing : HurtAsUsual]);
+        SetDamageModeMethod?.Invoke(
+            InstanceProperty!.GetValue(null),
+            [Enum.ToObject(SetDamageModeMethod.GetParameters()[0].ParameterType, safe ? HurtByNothing : HurtAsUsual)]
+        );
     }
 
     /// <summary>

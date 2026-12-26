@@ -223,6 +223,12 @@ internal static class LinecasterPull {
         public float SaidAt;
 
         /// <summary>
+        /// When the lure last flew or lay about in the game of the one who fishes, so that it could have caught them
+        /// there.
+        /// </summary>
+        public float LooseAt = Time.unscaledTime;
+
+        /// <summary>
         /// The way that they go once the line is pulled, and what they look like on it.
         /// </summary>
         public Way? Way;
@@ -307,6 +313,7 @@ internal static class LinecasterPull {
     public static void DeregisterHooks() {
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= Tick;
         Hooks.TakeOff();
+        _lastLine = null;
         if (_line != null) {
             EndLine(_line, "the connection ended");
         }
@@ -441,6 +448,17 @@ internal static class LinecasterPull {
         if (line.Phase == LinePhase.Caught) {
             if (lure == null || lure.GetComponent<RemoteToolCopy>().Id != line.Lure) {
                 EndLine(line, "the lure is gone");
+                return;
+            }
+
+            // One that fell into water there before the word of the catch came is not on them, and stays as it is. The
+            // word of a pull, which has it lie about no more either, comes within that time
+            if (lure.GetComponent<RemoteToolCopy>().IsLoose) {
+                line.LooseAt = Time.unscaledTime;
+            }
+
+            if (Time.unscaledTime - line.LooseAt > WordHolds) {
+                EndLine(line, "the lure is not on them there");
             } else if (!LocalKnight.IsSteered) {
                 EndLine(line, "something else has them");
             } else if (IsTooFar(line.Fisher, lure)) {
@@ -452,6 +470,13 @@ internal static class LinecasterPull {
             return;
         }
 
+        if (HeroHold.IsTakenByGame(HeroController.instance)) {
+            EndLine(line, "the game has them");
+            return;
+        }
+
+        // Said again in each frame, as the end of a hit that they took just before has them hurt as usual again
+        LocalKnight.SetSafe(true);
         var knight = LocalKnight.Body!;
         line.Way!.GoOn(Time.deltaTime);
         MoveTo(knight.transform, line.Way.Place - BodyMiddle);
@@ -487,10 +512,11 @@ internal static class LinecasterPull {
     /// <param name="reader">The rest of the message.</param>
     public static void HearPull(GameObject fisher, byte lure, BinaryReader reader) {
         if (!ThrownTool.IsOwnNumber(reader.ReadUInt16()) || _line is not { Phase: LinePhase.Caught } line ||
-            line.Fisher != fisher || line.Lure != lure || LocalKnight.Body is not { } knight) {
+            line.Fisher != fisher || line.Lure != lure || !LocalKnight.IsSteered) {
             return;
         }
 
+        var knight = LocalKnight.Body!;
         var from = (Vector2) knight.transform.position + BodyMiddle;
         var to = new Vector2(reader.ReadSingle(), reader.ReadSingle());
         var top = reader.ReadSingle();
@@ -505,7 +531,6 @@ internal static class LinecasterPull {
         Hold.Take(hero);
         hero.StopAnimationControl();
         hero.AffectedByGravity(true);
-        LocalKnight.SetSafe(true);
         LocalKnight.Face(line.Way.ToTheRight);
         var body = knight.GetComponent<Rigidbody2D>();
         body.linearVelocity = Vector2.zero;
@@ -675,8 +700,13 @@ internal static class LinecasterPull {
 
         own.Way!.GoOn(Time.deltaTime);
         own.Character.GetComponentInParent<PredictiveInterpolation>().TakeTo(own.Way.Place - BodyMiddle);
-        Tie(own.Lure.gameObject, own.Character);
-        Wrapped.KeepOff(own.Lure.gameObject, true);
+
+        // One who was hurt as she pulled has her lure back early, and may throw it again before they are free
+        if (own.Lure.Live && own.Lure.Id == own.Id) {
+            Tie(own.Lure.gameObject, own.Character);
+            Wrapped.KeepOff(own.Lure.gameObject, true);
+        }
+
         if (own.Way.IsCutting) {
             own.Look!.Cut();
         }
@@ -689,9 +719,9 @@ internal static class LinecasterPull {
     /// <summary>
     /// Has the teammate on the line go the way that the hero reels it in, which her state machine just worked out, but
     /// no higher than there is room for them over her head, and down onto the ground behind her: as far back as a catch
-    /// comes down, or as there is ground no lower than hers by more than their height, and in front of a wall. The game
-    /// takes anything at all behind her for a wall, a thing on her own back as well, and has the catch come down on her
-    /// then.
+    /// comes down, or as there is ground no lower than hers by more than their height, and in front of a wall or a way
+    /// out. The game takes anything at all behind her for a wall, a thing on her own back as well, and has the catch
+    /// come down on her then.
     /// </summary>
     private static void Pull(OwnCatch own, PlayMakerFSM tools) {
         var numbers = tools.FsmVariables;
@@ -701,20 +731,15 @@ internal static class LinecasterPull {
         var time = numbers.FindFsmFloat(TimeVariable).Value *= Slowness;
         var character = HeroController.instance.transform;
         var hero = (Vector2) character.position;
-        var ceiling = Physics2D.Raycast(hero, Vector2.up, top + HalfBody - hero.y, TerrainMask);
-        if (ceiling.collider != null) {
-            top = ceiling.point.y - HalfBody;
-        }
+        top = hero.y + RoomFor(hero, Vector2.up, top + HalfBody - hero.y) - HalfBody;
 
         var behind = numbers.FindFsmFloat(BehindVariable).Value;
+        var side = Mathf.Sign(behind);
         var to = new Vector2(character.Find(HandPath).position.x + behind, numbers.FindFsmFloat(EndYVariable).Value);
-        var wall = Physics2D.Raycast(hero, new Vector2(behind, 0f), Mathf.Abs(to.x - hero.x) + FromWall, TerrainMask);
-        if (wall.collider != null) {
-            to.x = wall.point.x - Mathf.Sign(behind) * FromWall;
-        }
-
-        for (var back = Mathf.Abs(to.x - hero.x); back > 0f; back -= FromWall) {
-            var place = hero.x + Mathf.Sign(behind) * back;
+        var room = RoomFor(hero, new Vector2(side, 0f), Mathf.Abs(to.x - hero.x) + FromWall) - FromWall;
+        to.x = hero.x;
+        for (var back = room; back > 0f; back -= FromWall) {
+            var place = hero.x + side * back;
             var ground = Physics2D.Raycast(
                 new Vector2(place, hero.y), Vector2.down, hero.y - to.y + 3f * HalfBody, TerrainMask
             );
@@ -734,6 +759,29 @@ internal static class LinecasterPull {
             $"[Line] This player pulls the teammate on the line ({own.Id}) up from {from} over {hero.x:0.00} at a " +
             $"height of {top:0.00} to {to} in {time:0.00} s"
         );
+    }
+
+    /// <summary>
+    /// How far from the hero there is room for a teammate one way, up to a length: to the ground or a wall, or to a way
+    /// out of the room, which would take them to the next one by themselves.
+    /// </summary>
+    private static float RoomFor(Vector2 hero, Vector2 way, float length) {
+        var wall = Physics2D.Raycast(hero, way, length, TerrainMask);
+        var room = wall.collider != null ? wall.distance : length;
+        foreach (var exit in TransitionPoint.TransitionPoints) {
+            // A door takes them through at a press alone
+            if (exit.isADoor || !exit.TryGetComponent<Collider2D>(out var area)) {
+                continue;
+            }
+
+            var box = area.bounds;
+            box.Expand(Vector3.forward);
+            if (box.IntersectRay(new Ray((Vector3) hero + Vector3.forward * box.center.z, way), out var distance)) {
+                room = Mathf.Clamp(distance, 0f, room);
+            }
+        }
+
+        return room;
     }
 
     /// <summary>
