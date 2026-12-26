@@ -581,6 +581,15 @@ internal static class OwnCreatures {
     private static readonly HashSet<GameObject> MadeAsTold = [];
 
     /// <summary>
+    /// The summons that no frame here has found on yet: their maker puts them away in the moment in which it makes them
+    /// and lets them out later, like the flies of a cocoon. Their state machines ran in that moment, by which they were
+    /// taken for ones that had been out and are gone: a player who came into the room was told so of the flies in the
+    /// cocoons, and as one broke, its flies were taken away in that player's game, and flew and caught the other player
+    /// in the other game alone (both logs of 12-26, 22:31:58.242 and 22:32:21.763).
+    /// </summary>
+    private static readonly HashSet<GameObject> KeptIn = [];
+
+    /// <summary>
     /// Whether two creatures that every game runs by itself are one, or one of them made the other as its summon (see
     /// <see cref="TakeSummon"/>): what one of them tells the other is the creature's own, as what its parts tell one
     /// another (see CoopSave.OwnTells).
@@ -989,6 +998,22 @@ internal static class OwnCreatures {
     }
 
     /// <summary>
+    /// Finds which of the summons that their makers keep came out, once a frame (see <see cref="KeptIn"/>).
+    /// </summary>
+    public static void UpdateKeptIn() {
+        KeptIn.RemoveWhere(summon => summon == null || summon.activeInHierarchy);
+    }
+
+    /// <summary>
+    /// Whether a creature that every game runs by itself has been out here: its state machines ran, and it is no summon
+    /// that its maker still keeps (see <see cref="KeptIn"/>).
+    /// </summary>
+    public static bool HasBeenOut(GameObject creature) {
+        return !KeptIn.Contains(creature) &&
+               Array.Exists(creature.GetComponents<PlayMakerFSM>(), machine => machine.Fsm.Started);
+    }
+
+    /// <summary>
     /// What made a summon here, or null for a creature that is none (see <see cref="Makers"/>).
     /// </summary>
     public static SummonMaker? MakerOf(GameObject creature) {
@@ -1049,6 +1074,7 @@ internal static class OwnCreatures {
         var parts = TakeAt(creature, type, place);
         Makers[creature] = made;
         SummonedBy[creature] = Owning(by) ?? by;
+        KeptIn.Add(creature);
         if (creature.TryGetComponent<HealthManager>(out var health)) {
             OwnLosses.TakeOwedToSummon(health, place);
         }
@@ -1699,6 +1725,7 @@ internal static class OwnCreatures {
         Makers.Clear();
         SummonedBy.Clear();
         MadeAsTold.Clear();
+        KeptIn.Clear();
         RoomMakes.Clear();
         RoomMakers.Clear();
         Alone.Clear();

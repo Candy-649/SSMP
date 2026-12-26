@@ -271,6 +271,7 @@ internal partial class CoopSave {
             // Also once the partner is gone, so that a creature takes the steps of the scene host's that waited in line
             // once nothing before them is held here any more, in the frame in which the last of those went
             ("take the steps that wait in line", UpdateStepsInLine),
+            ("find which of what the creatures made came out", Entity.OwnCreatures.UpdateKeptIn),
             // Also once the partner is gone, so that a creature that died in their game before it came out here dies
             // here as it comes out
             ("play the deaths that waited", UpdateDeathsOwed),

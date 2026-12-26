@@ -269,7 +269,7 @@ internal partial class CoopSave {
         if (_checkedMembers.Contains(player.Id) && player.IsInLocalScene &&
             OwnCreatures.Find(update.Scene, update.ObjectPath) is { activeInHierarchy: false } creature &&
             OwnCreatures.RunsHere(creature) && !OwnCreatures.IsMarkedDead(creature) && !_gone.Contains(creature) &&
-            (creature.activeSelf || !creature.GetComponents<PlayMakerFSM>().Any(machine => machine.Fsm.Started))) {
+            (creature.activeSelf || !OwnCreatures.HasBeenOut(creature))) {
             HandOver(creature, player.Id);
         }
     }

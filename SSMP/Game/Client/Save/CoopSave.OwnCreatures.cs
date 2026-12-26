@@ -2897,15 +2897,15 @@ internal partial class CoopSave {
             // One that has not come out of where the room keeps it, as the save has it, does nothing yet, and a summon
             // that is gone here, like a fly that flies off once the conductor is dead, is taken away there: their game
             // had made it, and it flew about there, as nothing told it what it does (review of 3653911). One that has
-            // not come out yet, which never ran, like the fly that a cocoon keeps until it lets it out, waits there as
-            // here, as their maker made it so too: taken away, it died there as it came out (see UpdateDeathsOwed). A
-            // flyer of a flock that flew off here, or is on its way off, is taken away there too, where it has come out
-            // as the room loaded it, and so is an ally that left the room here, which waits there to fight (see
-            // NoteLeaving)
+            // not come out yet, like the fly that a cocoon keeps until it lets it out, waits there as here, as their
+            // maker made it so too (see OwnCreatures.HasBeenOut): taken away, it died there as it came out (see
+            // UpdateDeathsOwed). A flyer of a flock that flew off here, or is on its way off, is taken away there too,
+            // where it has come out as the room loaded it, and so is an ally that left the room here, which waits there
+            // to fight (see NoteLeaving)
             var flyerIsGone = GamePatcher.IsFlyerGone(creature);
             if (flyerIsGone || !creature.activeInHierarchy) {
-                if (flyerIsGone || _gone.Contains(creature) || OwnCreatures.MakerOf(creature) != null &&
-                    creature.GetComponents<PlayMakerFSM>().Any(machine => machine.Fsm.Started)) {
+                if (flyerIsGone || _gone.Contains(creature) ||
+                    OwnCreatures.MakerOf(creature) != null && OwnCreatures.HasBeenOut(creature)) {
                     Logger.Info($"[Own creatures] {player.Username} is told that '{pair.Value.Place}' is gone here");
                     TellTakenAway(player, pair.Value.Scene, pair.Value.Place);
                 }
@@ -5979,7 +5979,8 @@ internal partial class CoopSave {
     /// The variables that the machines of a room that run by the scene host's word set on other state machines, by the
     /// name of the state machine and of the variable (see CoopSave.PacedMachines, CoopSave.DirectedFights), and those
     /// that the creatures of the room that every game runs by itself, and their parts, set so, found once for the room
-    /// (the room's creatures are taken as it loads, see OwnCreatures.Take).
+    /// (the room's creatures are taken as it loads, see OwnCreatures.Take). Not what one of them marks what it makes
+    /// with, which every game's does alike (see <see cref="MarksWhatItMakes"/>).
     /// </summary>
     private HashSet<(string Fsm, string Variable)> MachineSetValues(UnityEngine.SceneManagement.Scene room) {
         if (_machineSetValues.TryGetValue(room.name, out var set)) {
@@ -5996,7 +5997,7 @@ internal partial class CoopSave {
 
                 foreach (var each in StatesOf(machine)) {
                     foreach (var action in each.Actions) {
-                        if (VariableSetOnAnother(action) is { } written) {
+                        if (VariableSetOnAnother(action) is { } written && !MarksWhatItMakes(each, action)) {
                             set.Add(written);
                         }
                     }
@@ -6044,6 +6045,27 @@ internal partial class CoopSave {
         return machine.FsmTemplate != null
             ? Entity.Action.FsmReader.ReadableFsmOf(machine.FsmTemplate).States
             : machine.FsmStates;
+    }
+
+    /// <summary>
+    /// Whether an action sets a value that is written in it on what its state makes, as every game's does on its own:
+    /// the beast of the abyss marks each of its flies so, as it makes them, as one that comes back from its death. One
+    /// that a player had struggled free of, which kills it, waited at the end of its death for a step of the scene
+    /// host's in the other game, which let go of that step, as the fly was dead there: it came back in one game alone
+    /// (both logs of 12-26, 22:33:08.468).
+    /// </summary>
+    private static bool MarksWhatItMakes(FsmState state, FsmStateAction action) {
+        var (on, value) = action switch {
+            HutongGames.PlayMaker.Actions.SetFsmBool set => (set.gameObject, (NamedVariable) set.setValue),
+            HutongGames.PlayMaker.Actions.SetFsmInt set => (set.gameObject, set.setValue),
+            HutongGames.PlayMaker.Actions.SetFsmFloat set => (set.gameObject, set.setValue),
+            _ => (null, null)
+        };
+        return value is { UseVariable: false } && on?.GameObject is { UseVariable: true } made && state.Actions.Any(
+            each => each is HutongGames.PlayMaker.Actions.CreateObject or
+                        HutongGames.PlayMaker.Actions.SpawnObjectFromGlobalPool &&
+                    ToldValues.ObjectsStoredBy(each).Contains(made.Name)
+        );
     }
 
     /// <summary>

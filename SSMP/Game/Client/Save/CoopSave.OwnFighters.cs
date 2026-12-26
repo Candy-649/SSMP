@@ -165,8 +165,8 @@ internal partial class CoopSave {
     ///
     /// The words for a creature that is not out here yet wait too, until it is, however it comes out: by its wave, by
     /// something else of the room at a moment of its own in each game, or by itself as a player comes near (see
-    /// <see cref="HasNotRun"/>). Let go of, they left it without what the scene host's game had picked for it since,
-    /// like where it flies in, and it waited for that at the pick in its entrance, until the next of them: the sentry
+    /// <see cref="HasNotComeOut"/>). Let go of, they left it without what the scene host's game had picked for it
+    /// since, like where it flies in, and it waited for that at the pick in its entrance, until the next: the sentry
     /// that drops in hung unseen until the scene host's had landed (the user, 11-29), and the pilgrim in a sack came
     /// out 0.2 s after the scene host's, whose attack had begun, lay in wait for the first step of it, and went the
     /// other way at the one that it got, 11.6 apart (the partner's log of 11-29, 20:07:32.838). Its wave lets it out as
@@ -195,7 +195,7 @@ internal partial class CoopSave {
             var until = WaitsForOwnSummoner(creature, whole, update) ? "the summoner here sends it out"
                 : IsHeldByItsArena(whole) ? "its arena lets it out here"
                 : IsStarting(whole) || IsStarting(creature) ? ""
-                : HasNotRun(whole) && !OwnCreatures.ComesOutAsThere(whole) ? "it comes out here"
+                : HasNotComeOut(whole) && !OwnCreatures.ComesOutAsThere(whole) ? "it comes out here"
                 : null;
             if (until != null) {
                 KeepUntilOut(name, player, update);
@@ -307,11 +307,10 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether a creature has not come out of where the room keeps it yet: off, with no state machine that ever ran.
+    /// Whether a creature has not come out of where the room, or what made it, keeps it yet.
     /// </summary>
-    private static bool HasNotRun(GameObject creature) {
-        return !creature.activeInHierarchy &&
-               Array.TrueForAll(creature.GetComponents<PlayMakerFSM>(), machine => !machine.Fsm.Started);
+    private static bool HasNotComeOut(GameObject creature) {
+        return !creature.activeInHierarchy && !OwnCreatures.HasBeenOut(creature);
     }
 
     /// <summary>
@@ -328,7 +327,7 @@ internal partial class CoopSave {
     /// Whether a creature is not out here yet, with its state machines running, for whatever keeps it.
     /// </summary>
     private static bool IsNotOutYet(GameObject creature) {
-        return HasNotRun(creature) || IsStarting(creature) || IsHeldByItsArena(creature);
+        return HasNotComeOut(creature) || IsStarting(creature) || IsHeldByItsArena(creature);
     }
 
     /// <summary>
