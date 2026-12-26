@@ -361,6 +361,7 @@ internal class AnimationManager {
         { "Surface Roar Lock", AnimationClip.SurfaceRoarLock },
         { "Abyss Kneel TurnToIdle", AnimationClip.AbyssKneelTurnToIdle },
         { "Hurt Look Down End", AnimationClip.HurtLookDownEnd },
+        { "Into Steer", AnimationClip.IntoSteer },
 
         { "NeedleArt Dash", AnimationClip.NeedleArtDash },
         

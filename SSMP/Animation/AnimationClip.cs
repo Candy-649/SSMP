@@ -914,5 +914,10 @@ internal enum AnimationClip {
     /// <summary>
     /// A sound that the Knight of a player who plays him makes once (see Effects.KnightSounds)
     /// </summary>
-    KnightSound
+    KnightSound,
+
+    /// <summary>
+    /// Taking the wheel of the submarine
+    /// </summary>
+    IntoSteer
 }
