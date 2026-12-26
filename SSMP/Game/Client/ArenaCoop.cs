@@ -47,6 +47,11 @@ internal partial class ArenaCoop {
     private const string OpenGatesEvent = "BG OPEN";
 
     /// <summary>
+    /// Event that opens the gates of an arena at once, as the game shows one that was won before its room loaded.
+    /// </summary>
+    private const string QuickOpenGatesEvent = "BG QUICK OPEN";
+
+    /// <summary>
     /// Event that closes the gates of an arena.
     /// </summary>
     private const string CloseGatesEvent = "BG CLOSE";
@@ -991,8 +996,32 @@ internal partial class ArenaCoop {
         Logger.Info($"Arena '{state.Path}' was won before by the scene host, showing it as won here too");
         CompletedField!.SetValue(battleScene, true);
         CallArenaMethod(BattleCompletedMethod!, battleScene);
+        OpenGatesThatKnowOnlyTheEnd(battleScene, state);
         if (CallArenaMethod(CheckCompletionMethod!, battleScene) is IEnumerator routine) {
             battleScene.StartCoroutine(routine);
+        }
+    }
+
+    /// <summary>
+    /// Tells the gates of an arena shown as won that its battle ended, where they know no other event that opens them.
+    /// Such a gate looks the win up in the save by itself as its room loads, or belongs to a battle whose win the game
+    /// never saves, so that alone it is fought at every visit: the cannon that shoots a player on from one flying ship
+    /// to the next comes up as that battle ends. One who came back in after the partner had won it found no creature to
+    /// fight and the cannon still down, with nothing left to bring it up (both players' logs of 12-25).
+    /// </summary>
+    private static void OpenGatesThatKnowOnlyTheEnd(BattleScene battleScene, ArenaState state) {
+        if (GateFsmsField?.GetValue(battleScene) is not List<PlayMakerFSM> gates) {
+            return;
+        }
+
+        foreach (var gate in gates) {
+            if (gate != null && TakesEvent(gate, OpenGatesEvent) && !TakesEvent(gate, QuickOpenGatesEvent)) {
+                Logger.Info(
+                    $"Gate '{gate.gameObject.name}' of arena '{state.Path}' knows only the end of the battle, and is " +
+                    $"told of it now, in '{gate.ActiveStateName}'"
+                );
+                gate.SendEvent(OpenGatesEvent);
+            }
         }
     }
 
