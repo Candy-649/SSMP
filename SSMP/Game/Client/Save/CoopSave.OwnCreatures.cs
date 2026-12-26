@@ -794,6 +794,13 @@ internal partial class CoopSave {
     private (Fsm Fsm, int Frame, int WordsAfter) _toldInARowOf;
 
     /// <summary>
+    /// How often a state machine goes into one state in one go before it counts as going round for nothing, whatever
+    /// its states do (see <see cref="RoundsBefore"/>): more than twice as often as the state machine of any creature
+    /// goes round to make something each time, which is up to four times, as the one that calls four gulls does.
+    /// </summary>
+    private const int MostRoundsInOneGo = 10;
+
+    /// <summary>
     /// The searches that state machines go round in silently, by state machine (see <see cref="Search"/>).
     /// </summary>
     private readonly Dictionary<Fsm, Search> _searching = new();
@@ -975,6 +982,18 @@ internal partial class CoopSave {
         // written down: its step out of the search stands for it (see Search)
         if (_searching.TryGetValue(self, out var searching)) {
             if (GoesRoundSilently(searching, toState)) {
+                // One that keeps coming back to the state that it stood in, which sends it out again at once, goes on
+                // from there in the next frame, once in each. The game lets it go round 1000 times and then switches
+                // it off, which is no matter to one player: the fly of the depths goes at a player who is hurt and
+                // near at once, and turns back at once from one who is dead, when the room is left a moment later.
+                // Here the other players fight on, and the one who died comes back, with a fly that does nothing more
+                // (the user's log of 12-26, 22:35:49.508)
+                if (self.ActiveState == searching.StoodIn && toState.loopCount >= searching.MostInOneGo) {
+                    searching.MostInOneGo = 1;
+                    MachineSwitchToStateField?.SetValue(self, null);
+                    return;
+                }
+
                 searching.Leaves(self.ActiveState);
                 if (toState == searching.First) {
                     searching.Rounds++;
@@ -1910,7 +1929,9 @@ internal partial class CoopSave {
     /// <see cref="Search"/>). A step into the third that a blow or something else told it is told as ever, and stands
     /// for the round before, whose step into the state has as many rolls as there and what the states of the rounds
     /// between worked with. Not a loop that does something in each round, like the white stag's, which throws a pair of
-    /// sickles in each.
+    /// sickles in each, but for one that goes round more often than any does for that (see
+    /// <see cref="MostRoundsInOneGo"/>): the fly of the depths told 3000 steps in a frame, which took that game 1.2 s,
+    /// filled the line to the other, and came to more than a packet holds there (both logs of 12-26, 22:35:49.508).
     /// </summary>
     private List<(FsmState? Left, FsmState State, List<string> SetOnIt, int WordsBefore)> RoundsBefore(
         Fsm fsm,
@@ -1927,7 +1948,10 @@ internal partial class CoopSave {
         }
 
         var rounds = _toldInARow.GetRange(second, _toldInARow.Count - second);
-        return rounds.TrueForAll(told => Searches(told.State)) ? rounds : [];
+        return rounds.TrueForAll(told => Searches(told.State)) ||
+               _toldInARow.FindAll(told => told.State == state).Count >= MostRoundsInOneGo
+            ? rounds
+            : [];
     }
 
     /// <summary>
@@ -2041,11 +2065,13 @@ internal partial class CoopSave {
         _toldInARow.RemoveRange(_toldInARow.Count - rounds.Count, rounds.Count);
         _toldInARowOf = (fsm, Time.frameCount, updates.CoopSaveUpdatesSet);
         var search = new Search(fsm, state, false) {
-            Frame = Time.frameCount, WordsAfter = updates.CoopSaveUpdatesSet, Rounds = 2
+            Frame = Time.frameCount, WordsAfter = updates.CoopSaveUpdatesSet, StoodIn = _toldInARow[0].Left,
+            Rounds = rounds.FindAll(before => before.State == state).Count + 1
         };
         foreach (var before in rounds) {
             search.Worked.UnionWith(before.SetOnIt);
             search.Leaves(before.Left);
+            search.States.Add(before.State);
         }
 
         search.Leaves(fsm.ActiveState);
@@ -2061,19 +2087,20 @@ internal partial class CoopSave {
     /// the arena of the bells comes out nowhere within 10 of its tail, and tries 100 places in each frame, for up to 6
     /// s with the tail in the middle. Its search ended at each such wait and was told anew from there, 4000 steps a
     /// second, which took that game from 38 to 28 frames a second (two test games, 12-24). One that tries once in each
-    /// frame goes on only into the states that leave nothing to be seen (see <see cref="TriesUnseen"/>).
+    /// frame goes on only into the states that leave nothing to be seen (see <see cref="TriesUnseen"/>). So does one go
+    /// on in a later frame that came back to the state that it stood in (see <see cref="Search.StoodIn"/>).
     /// </summary>
     private bool GoesRoundSilently(Search search, FsmState toState) {
         var fsm = search.Fsm;
         var teller = Fsm.EventData?.SentByFsm;
-        if (fsm.ActiveState is not { } at || !Searches(at) || !Searches(toState) ||
+        if (fsm.ActiveState is not { } at || !GoesRoundIn(search, at) || !GoesRoundIn(search, toState) ||
             fsm.LastTransition is not { } way || way.ToState != toState.Name ||
             Array.IndexOf(at.Transitions, way) < 0 || teller != null && teller != fsm || Blow.Now != null ||
             search.OverFrames && !TriesUnseen(toState)) {
             return false;
         }
 
-        if (WaitsAFrame(at)) {
+        if (WaitsAFrame(at) || at == search.StoodIn) {
             if (!OwnCreatures.RunsHere(fsm.GameObject)) {
                 return false;
             }
@@ -2084,6 +2111,11 @@ internal partial class CoopSave {
 
         return search.Frame == Time.frameCount && _netClient.UpdateManager.CoopSaveUpdatesSet == search.WordsAfter;
     }
+
+    /// <summary>
+    /// Whether a state is part of a search: one of those that it went round in, or one that does nothing but search.
+    /// </summary>
+    private bool GoesRoundIn(Search search, FsmState state) => search.States.Contains(state) || Searches(state);
 
     /// <summary>
     /// Whether a state goes on only in the next frame (NextFrameEvent).
@@ -2146,6 +2178,23 @@ internal partial class CoopSave {
         /// Whether it waits a frame between its rounds.
         /// </summary>
         public readonly bool OverFrames = overFrames;
+
+        /// <summary>
+        /// The states that it went round in before it went silent.
+        /// </summary>
+        public readonly HashSet<FsmState> States = [];
+
+        /// <summary>
+        /// The state that the state machine stood in as it began, which its rounds may come through (see
+        /// OnOwnCreatureStep).
+        /// </summary>
+        public FsmState? StoodIn;
+
+        /// <summary>
+        /// How often it goes from the state that it stood in into the same state in one go: once in each frame after
+        /// the one in which it did so more often than any does.
+        /// </summary>
+        public int MostInOneGo = MostRoundsInOneGo;
 
         /// <summary>
         /// What the states of its rounds worked with, and what was set on it in the round before the third.
