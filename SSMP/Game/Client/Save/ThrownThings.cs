@@ -301,7 +301,9 @@ internal static class ThrownThings {
 
     /// <summary>
     /// Gives a thing that is coming out of the pool the name waiting for it, before it is switched on and its state
-    /// machines begin - and roll.
+    /// machines begin - and roll. It comes out turned as it was made, not as its last use in this game left it: many
+    /// turn round at random as they come out (RandomlyFlipScale), from how they are, and the big rocks of a field of
+    /// rubble faced one way in one game and the other way in the other with the same roll (two test games, 12-27).
     /// </summary>
     /// <param name="gameObject">The thing.</param>
     public static void OnActivating(GameObject gameObject) {
@@ -327,6 +329,7 @@ internal static class ThrownThings {
             Forget(other);
         }
 
+        gameObject.transform.localScale = pending.Scale;
         mark.Begin(key, pending.Target, OwnCreatures.TargetSeen?.Place);
         ByKey[key] = mark;
         GamePatcher.AimThrownAt(mark.Owners, pending.Target);
@@ -472,13 +475,13 @@ internal static class ThrownThings {
 
     /// <summary>
     /// The names of what a machine of the room throws in one round of the scene host's (see
-    /// <see cref="ExpectRoundThrow"/>): the number of the host's word for the round, then what it is and how many of
-    /// those it threw before in the round. With no '|' in them, which starts the path of a part (see
-    /// <see cref="Find"/>).
+    /// <see cref="ExpectRoundThrow"/>): the name of the round, then what it is and how many of those it threw before in
+    /// the round. With no '|' in them, which starts the path of a part (see <see cref="Find"/>).
     /// </summary>
-    /// <param name="sequence">The number of the scene host's word for the round.</param>
-    public sealed class RoundThrows(ulong sequence) {
-        private readonly string _keyStart = "m." + sequence.ToString("x", CultureInfo.InvariantCulture);
+    /// <param name="round">The name that the round rolls under in every game.</param>
+    public sealed class RoundThrows(string round) {
+        private readonly string _keyStart =
+            "m." + StableHash.Of(round).ToString("x8", CultureInfo.InvariantCulture);
 
         /// <summary>
         /// How many of each kind of thing it threw in the round, by name.
@@ -501,6 +504,11 @@ internal static class ThrownThings {
     private sealed class Pending(GameObject prefab, GameObject? target, Func<string?> nextKey) {
         private readonly string _prefabName = prefab.name;
         public readonly GameObject? Target = target;
+
+        /// <summary>
+        /// The scale that the things are made with.
+        /// </summary>
+        public Vector3 Scale => prefab.transform.localScale;
 
         /// <summary>
         /// Whether a thing coming out of the pool is one of the prefab, rather than something else that comes out of it

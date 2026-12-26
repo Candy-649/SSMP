@@ -182,7 +182,9 @@ internal partial class CoopSave {
         ),
         new(["Bolt"], "Control", ["Antic"], sceneName: "Coral_29"),
         new(["Spike Floor"], "Control", ["Attack Delay"], sceneName: "Cradle_03"),
-        new(["Rubble Field"], "FSM", ["Set Attack", "Set Attack Long"], sceneName: "Cradle_03"),
+        new(
+            ["Rubble Field"], "FSM", ["Set Attack", "Set Attack Long"], sceneName: "Cradle_03", namesThrows: true
+        ),
 
         // The spear that a fight sets going by itself for one part of the fight, which aims at a player and drops on
         // them over and over until the fight stops it; its round starts as it aims, and it aims again in the same round
@@ -634,7 +636,7 @@ internal partial class CoopSave {
         }
 
         if (kind.NamesThrows) {
-            _roundThrows[fsm] = new ThrownThings.RoundThrows(word.Sequence);
+            _roundThrows[fsm] = new ThrownThings.RoundThrows(RoundRollName(word));
         }
 
         try {
@@ -716,7 +718,12 @@ internal partial class CoopSave {
             word.Key = (ulong) number;
         }
 
-        SharedDice.RollByName(fsm.GameObject, OwnRoundName(fsm, number));
+        var roundName = OwnRoundName(fsm, number);
+        SharedDice.RollByName(fsm.GameObject, roundName);
+        if (kind.NamesThrows) {
+            _roundThrows[fsm] = new ThrownThings.RoundThrows(roundName);
+        }
+
         var now = Time.unscaledTime;
         clock.Length = clock.StartedAt >= 0f ? now - clock.StartedAt : 0f;
         clock.StartedAt = now;
@@ -794,14 +801,21 @@ internal partial class CoopSave {
     /// round before the word that its group stopped came, took the number of the scene host's next, and every round
     /// after it took one more for good, rolling the dice of the scene host's next round, never put right, a grinder on
     /// the way after the scene host's (the user, 12-10).
+    ///
+    /// How long a round lasts is told by the scene host's last two, or else by the one that ends here now: by the one
+    /// before that, of which there is none yet as the second starts, the second took the number of the first again, and
+    /// the rocks of a field of rubble came down elsewhere than in the scene host's game (two test games, 12-27).
     /// </summary>
     private static int NextRoundNumber(MachineClock clock) {
         if (clock.LatestHost is not { } latest || latest.CameAt < clock.StartedAt) {
             return clock.Number + 1;
         }
 
-        var length = clock.HostLength > 0f ? clock.HostLength : clock.Length;
-        var afterLatest = Time.unscaledTime - latest.CameAt > length / 2f ||
+        var now = Time.unscaledTime;
+        var length = clock.HostLength > 0f ? clock.HostLength
+            : clock.StartedAt >= 0f ? now - clock.StartedAt
+            : 0f;
+        var afterLatest = now - latest.CameAt > length / 2f ||
                           Mathf.Abs(clock.StartedAt - latest.CameAt) <= length / 2f;
         return (int) latest.Key + (length > 0f && afterLatest ? 1 : 0);
     }
@@ -819,7 +833,8 @@ internal partial class CoopSave {
     /// <summary>
     /// Notes how much later the latest round of a machine that every game runs by itself started here than the same
     /// round of the scene host's, by when its word came, or how much sooner (see <see cref="TimeApart"/>): by less than
-    /// half of a round, it is made up for before the next round (see <see cref="MachineClock"/>). Farther apart, the next round is numbered after the other round of the scene host's that it is nearer to (see
+    /// half of a round, it is made up for before the next round (see <see cref="MachineClock"/>). Farther apart, the
+    /// next round is numbered after the other round of the scene host's that it is nearer to (see
     /// <see cref="NextRoundNumber"/>). A round that something that keeps in step itself told the machine into is the
     /// teller's to put right (see <see cref="KeepsInStep"/>).
     /// </summary>
@@ -1082,7 +1097,7 @@ internal partial class CoopSave {
         NamedSeeds.Read(update.Bytes);
         SharedDice.RollByName(fsm.GameObject, RoundRollName(update));
         if (kind.NamesThrows) {
-            _roundThrows[fsm] = new ThrownThings.RoundThrows(update.Sequence);
+            _roundThrows[fsm] = new ThrownThings.RoundThrows(RoundRollName(update));
         }
 
         var lastStarting = _startingMachineRound;
@@ -1637,7 +1652,9 @@ internal partial class CoopSave {
 
         /// <summary>
         /// Whether what a machine of this kind throws in a round is named after the round in every game (see
-        /// ThrownThings.RoundOf), as it is the same thing in each: a fireball of a lantern.
+        /// ThrownThings.RoundOf), as it is the same thing in each: a fireball of a lantern, or a rock that comes down
+        /// in a field of rubble. The rocks came down at the same places, but each game rolled which of its two or three
+        /// shapes each of them has, and whether the ground stops it (both logs of 12-26, 21:49:02).
         /// </summary>
         public bool NamesThrows { get; }
 
