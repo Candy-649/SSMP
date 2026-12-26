@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using SSMP.Networking.Packet.Data;
+using UnityEngine;
 
 namespace SSMP.Game.Client.Save;
 
@@ -17,6 +18,11 @@ namespace SSMP.Game.Client.Save;
 /// the save tells nobody of those, and any other was shown broken up to half a second later, without its break. The
 /// members in other rooms, and one whose room was still loading as it broke, have a saved one from the save (see
 /// CoopSave.PartnerBreaks).
+///
+/// So does an egg that may burst at a touch (TouchBreak). A player's body has the same chance in every game (see
+/// FigureBodyParts.RollTouch), but their needle touches it in their own game alone, in the moment before it strikes:
+/// the strike then found it burst and was sent to nobody, and 11 of them were whole in one game and burst in the other
+/// (both logs of 12-26).
 /// </summary>
 internal partial class CoopHits {
     /// <summary>
@@ -30,23 +36,27 @@ internal partial class CoopHits {
     /// <summary>
     /// The thing that breaks here as another game told, which is not told back.
     /// </summary>
-    private Breakable? _breakingAsTold;
+    private MonoBehaviour? _breakingAsTold;
 
     /// <summary>
-    /// Registers the hook that tells the others of a break here.
+    /// Registers the hooks that tell the others of a break here.
     /// </summary>
     private void RegisterBreakHooks() {
         _hooks.Add(
             BreakMethod,
             new Action<Action<Breakable, float, float, float>, Breakable, float, float, float>(OnBreak)
         );
+        _hooks.Add(
+            typeof(TouchBreak).GetMethod(nameof(TouchBreak.Break), InstanceFlags, null, Type.EmptyTypes, null),
+            new Action<Action<TouchBreak>, TouchBreak>((orig, self) => {
+                orig(self);
+                TellBreak(self);
+            })
+        );
     }
 
     /// <summary>
-    /// Hook for a thing that breaks: one of the room, which broke here now, is told to the members in the room, behind
-    /// the hit that broke it, if one did (see ClientUpdateManager.KeepPlace): told before it, the other game broke the
-    /// thing as a touch does, its pieces flung straight up and without what a hit does with its break, like the body
-    /// that some leave, and the hit then found it broken (review of 283def0).
+    /// Hook for a thing that breaks, which is told to the others if it broke now (see <see cref="TellBreak"/>).
     /// </summary>
     private void OnBreak(
         Action<Breakable, float, float, float> orig,
@@ -57,8 +67,20 @@ internal partial class CoopHits {
     ) {
         var wasBroken = self.isBroken;
         orig(self, angleMin, angleMax, impactMultiplier);
-        if (wasBroken || !self.isBroken || self == _breakingAsTold || !HasMembers || !IsOneForAll(self) ||
-            !TryGetPlace(self.gameObject, out var scene, out var path)) {
+        if (!wasBroken && self.isBroken) {
+            TellBreak(self);
+        }
+    }
+
+    /// <summary>
+    /// Tells the members in the room of a thing of it that broke here now, behind the hit that broke it, if one did
+    /// (see ClientUpdateManager.KeepPlace): told before it, the other game broke the thing as a touch does, its pieces
+    /// flung straight up and without what a hit does with its break, like the body that some leave, and the hit then
+    /// found it broken (review of 283def0).
+    /// </summary>
+    private void TellBreak(MonoBehaviour thing) {
+        if (thing == _breakingAsTold || !HasMembers || !IsOneForAll(thing) ||
+            !TryGetPlace(thing.gameObject, out var scene, out var path)) {
             return;
         }
 
@@ -69,8 +91,8 @@ internal partial class CoopHits {
                 Kind = CoopHitKind.ObjectBreak,
                 Scene = scene,
                 Path = path,
-                Responder = nameof(Breakable),
-                Index = (byte) Array.IndexOf(self.GetComponents<Breakable>(), self)
+                Responder = thing.GetType().Name,
+                Index = (byte) Array.IndexOf(thing.GetComponents(thing.GetType()), thing)
             })) {
             NoteTraffic(scene, path, $"broke here by {by}, which the others are told");
         }
@@ -87,7 +109,7 @@ internal partial class CoopHits {
 
     /// <summary>
     /// Breaks a thing that broke in the game of another member in the room, if it still stands here (see
-    /// <see cref="OnBreak"/>).
+    /// <see cref="TellBreak"/>).
     /// </summary>
     private void BreakAsTold(CoopHitUpdate update) {
         var target = FindPlace(update);
@@ -96,40 +118,42 @@ internal partial class CoopHits {
             return;
         }
 
-        var breakables = target.GetComponents<Breakable>();
-        if (update.Index >= breakables.Length) {
-            NotReplayed(update, "break", $"the object has only {breakables.Length} breakable parts here");
+        var things = target.GetComponents(
+            update.Responder == nameof(TouchBreak) ? typeof(TouchBreak) : typeof(Breakable)
+        );
+        if (update.Index >= things.Length) {
+            NotReplayed(update, "break", $"the object has only {things.Length} breakable parts here");
             return;
         }
 
-        var breakable = breakables[update.Index];
+        var thing = (MonoBehaviour) things[update.Index];
+        var breakable = thing as Breakable;
+        var egg = thing as TouchBreak;
         var name = _playerData.TryGetValue(update.PlayerId, out var member) ? member.Username : "another player";
-        if (breakable.isBroken) {
+        if (breakable?.isBroken ?? egg!.isBroken) {
             NoteTraffic(update.Scene, update.Path, $"broke in {name}'s game, and was broken here already");
             return;
         }
 
-        if (!breakable.isActiveAndEnabled) {
+        if (!thing.isActiveAndEnabled) {
             NotReplayed(update, "break", "the object is switched off here");
             return;
         }
 
-        if (!IsOneForAll(breakable)) {
+        if (!IsOneForAll(thing)) {
             NotReplayed(update, "break", "the object is not one of the room here whose breaks go between the games");
             return;
         }
 
-        var left = $"{breakable.hitsLeft} of {breakable.hitsToBreak}";
-        _breakingAsTold = breakable;
+        var left = breakable != null ? $" with {breakable.hitsLeft} of {breakable.hitsToBreak} hits left" : "";
+        _breakingAsTold = thing;
         try {
-            breakable.BreakSelf();
+            breakable?.BreakSelf();
+            egg?.Break();
         } finally {
             _breakingAsTold = null;
         }
 
-        NoteTraffic(
-            update.Scene, update.Path,
-            $"broke in {name}'s game, and stood here with {left} hits left: broken here now"
-        );
+        NoteTraffic(update.Scene, update.Path, $"broke in {name}'s game, and stood here{left}: broken here now");
     }
 }
