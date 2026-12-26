@@ -1032,7 +1032,7 @@ internal partial class CoopSave {
                     // What every player agreed to starts or goes through, which the local player sees
                     AnswerHeldConfirm(player, update, update.Part == YesWithoutPlaying
                         ? Lang.Pick(
-                            $"{player.Username} can't play this right now, so you start alone.",
+                            $"{player.Username} can't play this right now, so you start without them.",
                             $"{player.Username} 现在玩不了这个，你先玩。"
                         )
                         : null);
@@ -1090,7 +1090,7 @@ internal partial class CoopSave {
                             break;
                         }
 
-                        ChatNoLongerWaits(partnerAt.PartnerName);
+                        ChatNoLongerWaits(partnerAt);
                     }
 
                     break;
@@ -1520,18 +1520,7 @@ internal partial class CoopSave {
         }
 
         KeepWishWait(wait);
-        if (!BusyPeople.ShareATalk(player.Id)) {
-            Chat(isRead
-                ? Lang.Pick(
-                    $"{player.Username} waits for you to talk to the same character.",
-                    $"{player.Username} 在等你也去和同一个角色说话。"
-                )
-                : Lang.Pick(
-                    $"{player.Username} said yes and waits for you to say yes at the same place.",
-                    $"{player.Username} 选了「是」，等你也去同一个地方选。"
-                ));
-        }
-
+        ChatWaits(wait);
         Logger.Info(
             $"{player.Username} is waiting at their own {(isRead ? "step of dialogue" : "box")} about the wish " +
             $"'{asked.Wish.Replace('\n', ' ')}' ({asked.Kind})"
@@ -2082,13 +2071,23 @@ internal partial class CoopSave {
         }
 
         foreach (var wishWait in _partnerWishWaits.Values.ToList()) {
+            // A yes of this player about the same wish waits as well, so they did get to it
+            var wishKey = GetWishKey((wishWait.Kind, wishWait.Wish));
+            var isMet = _wishConfirm is { } live && live.WishKey == wishKey ||
+                        _heldStep is { } begin && begin.WishKey == wishKey;
+
             // A member who read to a step of dialogue waits for as long as they stay a member of the check, and one who
             // left took their wait with them
-            if (wishWait.IsRead) {
-                if (!_checkedMembers.Contains(wishWait.PartnerId)) {
-                    _partnerWishWaits.Remove(wishWait.PartnerId);
-                }
+            if (wishWait.IsRead && !_checkedMembers.Contains(wishWait.PartnerId)) {
+                _partnerWishWaits.Remove(wishWait.PartnerId);
+                continue;
+            }
 
+            if (!isMet) {
+                ChatWaits(wishWait);
+            }
+
+            if (wishWait.IsRead) {
                 continue;
             }
 
@@ -2096,23 +2095,20 @@ internal partial class CoopSave {
             // why, since from their side nothing visible ever happened at all.
             // A member who read to a step of dialogue is not, though: they have nothing to be told no about, and get
             // the wish with this player whenever this player reads to the same step (CoopSave.WishRead)
-            var wishKey = GetWishKey((wishWait.Kind, wishWait.Wish));
             if (now - wishWait.Started <= GetConfirmTimeout(wishKey)) {
                 continue;
             }
 
             DropWishWait(wishWait);
 
-            // A yes of this player about the same wish waits on them as well, so this player did get to it. Their own
-            // wait ends by its own time or by an answer like this one does, and a no from here would end it as if this
-            // player had said no.
-            if (_wishConfirm is { } live && live.WishKey == wishKey ||
-                _heldStep is { } begin && begin.WishKey == wishKey) {
+            // Where a yes of this player waits on them as well, their own wait ends by its own time or by an answer
+            // like this one does, and a no from here would end it as if this player had said no.
+            if (isMet) {
                 continue;
             }
 
             SendConfirmAnswer(wishWait.PartnerId, wishWait.Key, false, NoBecauseNotThere);
-            ChatNoLongerWaits(wishWait.PartnerName);
+            ChatNoLongerWaits(wishWait);
         }
 
         if (_pendingConfirmAsk is { } pending) {
@@ -2159,7 +2155,39 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Tells the local player that the yes of a member at their own prompt no longer waits for one of theirs.
+    /// Tells the local player once that a member waits at a wish for them to say yes or read to it too, unless the two
+    /// are in a talk with the same character, in which both see it (the user, 12-26): then as that talk is over with
+    /// the member still waiting, as where this player said no first and theirs came after.
+    /// </summary>
+    private static void ChatWaits(PartnerWishWait wait) {
+        if (wait.IsSaid || BusyPeople.ShareATalk(wait.PartnerId)) {
+            return;
+        }
+
+        wait.IsSaid = true;
+        Chat(wait.IsRead
+            ? Lang.Pick(
+                $"{wait.PartnerName} waits for you to talk to the same character.",
+                $"{wait.PartnerName} 在等你也去和同一个角色说话。"
+            )
+            : Lang.Pick(
+                $"{wait.PartnerName} said yes and waits for you to say yes at the same place.",
+                $"{wait.PartnerName} 选了「是」，等你也去同一个地方选。"
+            ));
+    }
+
+    /// <summary>
+    /// Tells the local player that the yes of a member at their own prompt no longer waits for one of theirs, if they
+    /// were told that it does.
+    /// </summary>
+    private static void ChatNoLongerWaits(PartnerWishWait wait) {
+        if (wait.IsSaid) {
+            ChatNoLongerWaits(wait.PartnerName);
+        }
+    }
+
+    /// <summary>
+    /// Tells the local player that a member no longer waits for them.
     /// </summary>
     /// <param name="name">The name of the member.</param>
     private static void ChatNoLongerWaits(string name) {
@@ -2346,6 +2374,11 @@ internal partial class CoopSave {
         /// When they started waiting.
         /// </summary>
         public float Started { get; } = Time.unscaledTime;
+
+        /// <summary>
+        /// Whether the local player was told that they wait (see <see cref="ChatWaits(PartnerWishWait)"/>).
+        /// </summary>
+        public bool IsSaid { get; set; }
     }
 
     /// <summary>

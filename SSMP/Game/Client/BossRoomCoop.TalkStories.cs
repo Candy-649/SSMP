@@ -72,7 +72,7 @@ internal partial class BossRoomCoop {
     /// tells of their own share only to the players in their scene, so this game may not have heard of it yet.
     /// </summary>
     private static string TalkStoryPaidMessage => Lang.Pick(
-        "Handed over. Now the others have to.", "交好了，等其他人也来交。"
+        "Handed over. This starts once everyone has, next to it.", "交好了，人人都交了、都在它旁边就开始。"
     );
 
     /// <summary>

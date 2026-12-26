@@ -248,19 +248,31 @@ internal partial class CoopSave {
 
         _heldStep = held;
         SendToMembers(ask);
-        var names = JoinNames(held.GetMissingNames());
-        if (!held.Members.TrueForAll(member => held.HasAnswered(member.Id) || BusyPeople.ShareATalk(member.Id))) {
-            Chat(Lang.Pick(
-                $"Waiting for {names} to talk to the same character.", $"等 {names} 也来和这个角色说话。"
-            ));
-        }
-
+        ChatWaits(held);
         Logger.Info(
             (isEnd ? $"[Deliveries] A step of dialogue ends the delivery '{wish}'"
                 : $"A step of dialogue begins the wish '{wish}'") +
-            $" in '{step.State?.Name}' of '{step.Fsm?.GameObjectName}', and waits for {names} to read to it too"
+            $" in '{step.State?.Name}' of '{step.Fsm?.GameObjectName}', and waits for " +
+            $"{JoinNames(held.GetMissingNames())} to read to it too"
         );
         return true;
+    }
+
+    /// <summary>
+    /// Tells the local player once whom a step of dialogue waits for, unless each of them is in a talk with the same
+    /// character, in which all see it (the user, 12-26): then as one of them leaves it without having read to the step.
+    /// </summary>
+    private static void ChatWaits(HeldStep held) {
+        if (held.IsSaid ||
+            held.Members.TrueForAll(member => held.HasAnswered(member.Id) || BusyPeople.ShareATalk(member.Id))) {
+            return;
+        }
+
+        held.IsSaid = true;
+        var names = JoinNames(held.GetMissingNames());
+        Chat(Lang.Pick(
+            $"Waiting for {names} to talk to the same character.", $"等 {names} 也来和这个角色说话。"
+        ));
     }
 
     /// <summary>
@@ -473,6 +485,8 @@ internal partial class CoopSave {
 
             return;
         }
+
+        ChatWaits(held);
 
         // The end of a delivery wish waits for as long as it takes. The user's words (the user, 11-15).
         if (held.IsEnd) {
@@ -842,6 +856,11 @@ internal partial class CoopSave {
         /// When a member who is still to get there was last seen reading the dialogue of the same character.
         /// </summary>
         public float PartnerReadAt { get; set; } = -1f;
+
+        /// <summary>
+        /// Whether the local player was told whom it waits for (see <see cref="ChatWaits(HeldStep)"/>).
+        /// </summary>
+        public bool IsSaid { get; set; }
     }
 
     /// <summary>
