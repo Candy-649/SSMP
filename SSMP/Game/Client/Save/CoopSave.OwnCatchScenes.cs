@@ -169,8 +169,18 @@ internal partial class CoopSave {
                 water.isRoarLocked = false;
             }
         });
-        if (!hero.cState.swimming && !heals) {
-            EventRegister.SendEvent(EventRegisterEvents.FsmCancel, null);
+        if (hero.cState.swimming || heals) {
+            return;
+        }
+
+        // A move that this ends, like a float under the cloak, keeps the control that it took of the player, which the
+        // game gives back where it ends one so itself (HeroController.TryFsmCancelToWallSlide). A player who was just
+        // opening the cloak could not move after the scene until something hurt them (the friend's log of 12-26,
+        // 21:23:04 to 21:23:11)
+        EventRegister.SendEvent(EventRegisterEvents.FsmCancel, null);
+        if (hero.controlReqlinquished && !HeroHold.IsTakenByGame(hero)) {
+            hero.RegainControl();
+            hero.StartAnimationControl();
         }
     }
 
