@@ -164,4 +164,10 @@ internal interface IServerSettings {
     /// A host whose own game doesn't run it lets everyone in.
     /// </summary>
     bool RequireKnightMod { get; }
+
+    /// <summary>
+    /// Whether, in a room of <see cref="RequireKnightMod"/>, the Knight of each player gets what he can do as that
+    /// player's Hornet gets hers, rather than having all of it from the start (see Game.Client.KnightProgress).
+    /// </summary>
+    bool KnightByProgress { get; }
 }

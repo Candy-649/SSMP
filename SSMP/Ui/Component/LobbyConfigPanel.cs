@@ -12,7 +12,8 @@ namespace SSMP.Ui.Component;
 /// <summary>
 /// A modal panel for configuring lobby settings before creation.
 /// Shows lobby name, max players, visibility toggle, and create/cancel buttons, and where this game runs
-/// KnightInSilksong, the switch of the room rule that only players whose game runs it may join (see KnightMod).
+/// KnightInSilksong, the switch of the room rule that only players whose game runs it may join (see KnightMod), with
+/// that of how their Knights get what they can do under it while it is on (see Game.Client.KnightProgress).
 /// </summary>
 internal class LobbyConfigPanel : IRootedComponent {
     /// <summary>The root GameObject for this panel.</summary>
@@ -66,6 +67,17 @@ internal class LobbyConfigPanel : IRootedComponent {
 
     /// <summary>The word of the switch of the room rule of the Knight: on or off.</summary>
     private readonly Text _knightSwitchText;
+
+    /// <summary>
+    /// The row of how the Knights get what they can do, shown while the room rule of the Knight is on.
+    /// </summary>
+    private readonly GameObject _progressRow;
+
+    /// <summary>The background of the switch of how the Knights get what they can do.</summary>
+    private readonly Image _progressSwitchImage;
+
+    /// <summary>The word of the switch of how the Knights get what they can do: on or off.</summary>
+    private readonly Text _progressSwitchText;
 
     /// <summary>Height of the header text.</summary>
     private const float HeaderHeight = 35f;
@@ -173,12 +185,9 @@ internal class LobbyConfigPanel : IRootedComponent {
         // The row of the Knight, under the visibility, in the room that the buttons below leave: Hornet and the Knight
         // on the left, where the visibility has its word, and the switch where the visibility has its choice
         var knightY = currentY - RowHeight - RowSpacing;
-        _knightRow = new GameObject("KnightRow");
-        var kRect = _knightRow.AddComponent<RectTransform>();
-        kRect.anchorMin = kRect.anchorMax = new Vector2(0.5f, 1f);
-        kRect.pivot = new Vector2(0.5f, 0.5f);
-        kRect.anchoredPosition = new Vector2(0f, knightY - RowHeight / 2f);
-        kRect.sizeDelta = new Vector2(size.x, RowHeight);
+        _knightRow = CreateSwitchRow(
+            "KnightRow", knightY, OnKnightSwitch, out _knightSwitchImage, out _knightSwitchText
+        );
 
         _hornetIcon = CreateIconPlace("HornetIcon", -size.x / 2f + RowHeight / 2f).AddComponent<Tk2dSpriteImage>();
         _hornetIcon.transform.SetParent(_knightRow.transform, false);
@@ -195,13 +204,20 @@ internal class LobbyConfigPanel : IRootedComponent {
         var headAboveMiddle = (picture.height / 2f - (KnightHeadTopRow + KnightHeadEndRow) / 2f) * scale;
         knightIcon.rectTransform.anchoredPosition += new Vector2(0f, -headAboveMiddle);
 
-        var knightSwitch = CreateButton("", new Vector2(size.x / 4f - 10f, 0f), new Vector2(100f, 30f), OnKnightSwitch);
-        knightSwitch.transform.SetParent(_knightRow.transform, false);
-        _knightSwitchImage = knightSwitch.GetComponent<Image>();
-        _knightSwitchText = knightSwitch.GetComponentInChildren<Text>();
-
-        _knightRow.transform.SetParent(GameObject.transform, false);
-        _knightRow.SetActive(false);
+        _progressRow = CreateSwitchRow(
+            "ProgressRow", knightY - RowHeight - RowSpacing, OnProgressSwitch, out _progressSwitchImage,
+            out _progressSwitchText
+        );
+        var progressLabel = CreateText(
+            Lang.Pick("Skills by progress:", "按进度给能力："),
+            new Vector2(-size.x / 4f - 10f, 0f),
+            size.x / 2f - 20f,
+            RowHeight,
+            14,
+            Color.white,
+            TextAnchor.MiddleLeft
+        );
+        progressLabel.transform.SetParent(_progressRow.transform, false);
 
         currentY -= RowHeight + RowSpacing * 2;
 
@@ -260,14 +276,14 @@ internal class LobbyConfigPanel : IRootedComponent {
     public bool IsVisible => GameObject.activeSelf;
 
     /// <summary>
-    /// Shows the panel, with the row of the Knight where this game runs KnightInSilksong.
+    /// Shows the panel, with the rows of the Knight where this game runs KnightInSilksong.
     /// </summary>
     public void Show() {
         var knight = KnightMod.IsLoaded;
         _knightRow.SetActive(knight);
         if (knight) {
             DrawHornet();
-            RefreshKnightSwitch();
+            RefreshKnightRows();
         }
 
         GameObject.SetActive(true);
@@ -378,16 +394,35 @@ internal class LobbyConfigPanel : IRootedComponent {
         var settings = _modSettings.ServerSettings!;
         settings.RequireKnightMod = !settings.RequireKnightMod;
         _modSettings.Save();
-        RefreshKnightSwitch();
+        RefreshKnightRows();
     }
 
     /// <summary>
-    /// Shows the room rule of the Knight as it stands.
+    /// Has the Knights of the rooms that this game hosts from now on get what they can do the other way.
     /// </summary>
-    private void RefreshKnightSwitch() {
-        var on = _modSettings.ServerSettings!.RequireKnightMod;
-        _knightSwitchImage.color = on ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
-        _knightSwitchText.text = on ? Lang.Pick("ON", "开") : Lang.Pick("OFF", "关");
+    private void OnProgressSwitch() {
+        var settings = _modSettings.ServerSettings!;
+        settings.KnightByProgress = !settings.KnightByProgress;
+        _modSettings.Save();
+        RefreshKnightRows();
+    }
+
+    /// <summary>
+    /// Shows the room rules of the Knight as they stand.
+    /// </summary>
+    private void RefreshKnightRows() {
+        var settings = _modSettings.ServerSettings!;
+        ShowSwitch(_knightSwitchImage, _knightSwitchText, settings.RequireKnightMod);
+        _progressRow.SetActive(settings.RequireKnightMod);
+        ShowSwitch(_progressSwitchImage, _progressSwitchText, settings.KnightByProgress);
+    }
+
+    /// <summary>
+    /// Shows a switch as on or off.
+    /// </summary>
+    private static void ShowSwitch(Image image, Text text, bool on) {
+        image.color = on ? WaitingRoomPanel.ReadyOn : WaitingRoomPanel.ReadyOff;
+        text.text = on ? Lang.Pick("ON", "开") : Lang.Pick("OFF", "关");
     }
 
     private void UpdateVisibilityText() {
@@ -429,6 +464,39 @@ internal class LobbyConfigPanel : IRootedComponent {
         txt.color = color;
 
         return go;
+    }
+
+    /// <summary>
+    /// Makes a row of the panel with a switch where the visibility has its choice, not shown yet.
+    /// </summary>
+    /// <param name="name">The name of the row.</param>
+    /// <param name="y">Where its top is, from the top of the panel.</param>
+    /// <param name="onSwitch">Called as the switch is pressed.</param>
+    /// <param name="switchImage">The background of the switch.</param>
+    /// <param name="switchText">The word of the switch.</param>
+    private GameObject CreateSwitchRow(
+        string name,
+        float y,
+        Action onSwitch,
+        out Image switchImage,
+        out Text switchText
+    ) {
+        var width = GetSize().x;
+        var row = new GameObject(name);
+        var rect = row.AddComponent<RectTransform>();
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = new Vector2(0f, y - RowHeight / 2f);
+        rect.sizeDelta = new Vector2(width, RowHeight);
+
+        var button = CreateButton("", new Vector2(width / 4f - 10f, 0f), new Vector2(100f, 30f), onSwitch);
+        button.transform.SetParent(row.transform, false);
+        switchImage = button.GetComponent<Image>();
+        switchText = button.GetComponentInChildren<Text>();
+
+        row.transform.SetParent(GameObject.transform, false);
+        row.SetActive(false);
+        return row;
     }
 
     /// <summary>

@@ -341,6 +341,17 @@ public class ServerSettings : IServerSettings {
         }
     }
 
+    /// <inheritdoc />
+    [SettingAlias("knightprogress")]
+    public bool KnightByProgress {
+        get;
+        set {
+            if (field == value) return;
+            field = value;
+            ChangeEvent?.Invoke(nameof(KnightByProgress));
+        }
+    }
+
     /// <summary>
     /// Set all properties in this <see cref="ServerSettings"/> instance to the values from the given
     /// <see cref="ServerSettings"/> instance.

@@ -352,6 +352,9 @@ internal abstract class ServerManager {
             RegisterCommands();
             RegisterPacketHandlers();
 
+            // The room of a host whose own game doesn't run KnightInSilksong asks nobody for it (see KnightMod)
+            InternalServerSettings.RequireKnightMod &= KnightMod.IsLoaded;
+
             // Start server again with given port
             _netServer.Start(port, transportServer);
         }
@@ -1382,10 +1385,10 @@ internal abstract class ServerManager {
             return;
         }
 
-        // Whether the player's game runs KnightInSilksong. A room that asks for it takes only such players, while the
-        // host's own game runs it (see KnightMod)
+        // Whether the player's game runs KnightInSilksong. A room that asks for it takes only such players (see
+        // KnightMod)
         var joiningKnight = KnightMod.TakeFrom(clientInfo.NamedVersions);
-        if (InternalServerSettings.RequireKnightMod && KnightMod.IsLoaded && !joiningKnight) {
+        if (InternalServerSettings.RequireKnightMod && !joiningKnight) {
             Logger.Info("  Client doesn't run KnightInSilksong, which this room asks for, rejected connection");
 
             serverInfo.ConnectionResult = ServerConnectionResult.RejectedOther;

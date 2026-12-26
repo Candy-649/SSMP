@@ -115,6 +115,11 @@ internal class ClientManager {
     private readonly EnemyHealthCoop _enemyHealthCoop;
 
     /// <summary>
+    /// How the Knight of the local player gets what he can do.
+    /// </summary>
+    private readonly KnightProgress _knightProgress;
+
+    /// <summary>
     /// The outline around this player's own hero in a fight.
     /// </summary>
     private readonly FightOutline _fightOutline;
@@ -367,6 +372,7 @@ internal class ClientManager {
         _enemyHealthCoop = new EnemyHealthCoop(
             _playerData, _serverSettings, health => _coopHits!.WorksOutLoss(health)
         );
+        _knightProgress = new KnightProgress(_serverSettings);
         _fightOutline = new FightOutline(modSettings, _playerData);
         _bindCoop = new BindCoop();
         _arenaCoop = new ArenaCoop(
@@ -506,6 +512,7 @@ internal class ClientManager {
         PartSteps.Run("hook the benches", _benchCoop.RegisterHooks);
         PartSteps.Run("hook the boats", TravelBoat.RegisterHooks);
         PartSteps.Run("hook the health of the enemies", _enemyHealthCoop.RegisterHooks);
+        PartSteps.Run("hook what the Knight gets", _knightProgress.RegisterHooks);
         PartSteps.Run("hook the outline in fights", _fightOutline.RegisterHooks);
         PartSteps.Run("hook the binds", _bindCoop.RegisterHooks);
         PartSteps.Run("hook the arenas", _arenaCoop.RegisterHooks);
@@ -545,6 +552,7 @@ internal class ClientManager {
         PartSteps.Run("unhook the benches", _benchCoop.DeregisterHooks);
         PartSteps.Run("unhook the boats", TravelBoat.DeregisterHooks);
         PartSteps.Run("unhook the health of the enemies", _enemyHealthCoop.DeregisterHooks);
+        PartSteps.Run("unhook what the Knight gets", _knightProgress.DeregisterHooks);
         PartSteps.Run("unhook the outline in fights", _fightOutline.DeregisterHooks);
         PartSteps.Run("unhook the binds", _bindCoop.DeregisterHooks);
         PartSteps.Run("unhook the arenas", _arenaCoop.DeregisterHooks);
