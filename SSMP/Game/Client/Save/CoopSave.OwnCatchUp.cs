@@ -55,6 +55,12 @@ internal partial class CoopSave {
     private const float WindUpPlayed = 0.5f;
 
     /// <summary>
+    /// How far into a frame of a clip a sprite is that is put at it, in frames, as the game has it (see
+    /// tk2dSpriteAnimator.PlayFromFrame).
+    /// </summary>
+    private const float ClipFrameMargin = 0.001f;
+
+    /// <summary>
     /// Whether the name of each state that a creature behind the scene host's was in names a stand or a wind-up (see
     /// <see cref="NamedAs"/>), by the name.
     /// </summary>
@@ -781,17 +787,141 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// How long, in seconds, a clip plays on at once now (see <see cref="PlayClipOn"/>), or null as the clips go on
+    /// frame by frame.
+    /// </summary>
+    private static float? _clipPlaysOnBy;
+
+    /// <summary>
+    /// A frame of a clip that a sprite plays once.
+    /// </summary>
+    private readonly record struct ClipAt(tk2dSpriteAnimator Animator, tk2dSpriteAnimationClip Clip, int Frame) {
+        /// <summary>
+        /// Whether the sprite has the clip still.
+        /// </summary>
+        public bool IsThere => Animator != null && Animator.CurrentClip == Clip;
+    }
+
+    /// <summary>
+    /// The clip of a state, at the frame that takes the state machine out of the state by a way as the clip gets there
+    /// now, or null where none does. A long frame of the game, or a clip that plays on at once, may take the clip past
+    /// it in one go, to its end too.
+    /// </summary>
+    private static ClipAt? ClipAtItsFrame(FsmState state, string? way) {
+        foreach (var action in state.Actions) {
+            if (!action.Enabled || ClipFrameEvent(action) is not { } atFrame || atFrame.Name != way ||
+                ClipPlayedOnce(action) is not { } animator) {
+                continue;
+            }
+
+            var before = Mathf.FloorToInt(
+                animator.clipTime - (_clipPlaysOnBy ?? Time.deltaTime) * animator.ClipFps
+            );
+            var frame = FrameEventAfter(action, animator.CurrentClip, Mathf.Max(before, 0));
+            if (frame >= 0 && frame <= animator.previousFrame) {
+                return new ClipAt(animator, animator.CurrentClip, frame);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Has the clip of a state that a frame of it takes the state machine out of go on from that frame, with what the
+    /// frame sets off done, as a step of the scene host's takes the state machine out that way: the states after it may
+    /// go by the frames of the same clip that come after. The step comes a moment before the clip here gets to the
+    /// frame, or after it did, where the clip waits at the frame for the step (see <see cref="OwnHold.Clip"/>).
+    ///
+    /// The boss who sleeps in the snow on the peak winds up for her dash in the air, draws back and flies off by one
+    /// clip, a frame of which ends the first and another the second. The step out of the first came a moment before its
+    /// frame here in 8 of the 12 dashes that a game played behind the other: that frame ended her drawing back as it
+    /// began, and she flew off for 0.25 s instead of 0.08, up to 11.8 far, still drawn back, through whoever stood in
+    /// her way. After she was handed to the other game, her clip here was through as she waited for the step: no frame
+    /// was left to end her drawing back, and she hung in the air for 0.65 s and was then put onto the ground at the end
+    /// of her dash (both logs of 12-27, 21:29:57.394 and 21:30:07.89).
+    /// </summary>
+    private void PutClipAsThere(Fsm fsm, FsmState toState) {
+        if (fsm.ActiveState is not { } state) {
+            return;
+        }
+
+        var held = _heldOwnSteps.TryGetValue(fsm, out var waits) && waits.In == state.Name ? waits.Clip : null;
+        foreach (var action in state.Actions) {
+            if (!action.Enabled || ClipFrameEvent(action) is not { } atFrame ||
+                !LeadsTo(state, atFrame, toState.Name) || ClipPlayedOnce(action) is not { } animator) {
+                continue;
+            }
+
+            var was = animator.previousFrame;
+            var frame = held is { IsThere: true } at && at.Animator == animator ? at.Frame
+                : animator.Playing ? FrameEventAfter(action, animator.CurrentClip, was)
+                : -1;
+            if (frame < 0) {
+                continue;
+            }
+
+            PlayClipFrom(animator, frame);
+            if (frame != was) {
+                Logger.Info(
+                    $"[Own creatures] '{OwnCreatures.PlaceOf(fsm.GameObject)}' is at frame {was} of " +
+                    $"'{animator.CurrentClip.name}' in '{state.Name}' of '{fsm.Name}' here, whose frame {frame} took " +
+                    $"it on to '{toState.Name}' there, and goes on from that frame"
+                );
+            }
+
+            return;
+        }
+    }
+
+    /// <summary>
+    /// The sprite that an action plays or watches a clip of that plays once, or null.
+    /// </summary>
+    private static tk2dSpriteAnimator? ClipPlayedOnce(FsmStateAction action) {
+        return ClipOf(action) is { CurrentClip.wrapMode: tk2dSpriteAnimationClip.WrapMode.Once } animator
+            ? animator
+            : null;
+    }
+
+    /// <summary>
+    /// The first frame of a clip after a given one that sets off the event that an action sends at a frame of it (see
+    /// <see cref="ClipFrameEvent"/>), or -1 for none.
+    /// </summary>
+    private static int FrameEventAfter(FsmStateAction action, tk2dSpriteAnimationClip clip, int after) {
+        var named = action is Tk2dWatchAnimationEventsV2 watch ? watch.eventInfo.Value : null;
+        return Array.FindIndex(
+            clip.frames, after + 1,
+            frame => frame.triggerEvent && (string.IsNullOrEmpty(named) || frame.eventInfo == named)
+        );
+    }
+
+    /// <summary>
+    /// Has the clip of a sprite go on from a frame of it, with what the frame sets off done, from the end of this frame
+    /// of the game on (see <see cref="HoldForTheFrame"/>), one that was through already too.
+    /// </summary>
+    private static void PlayClipFrom(tk2dSpriteAnimator animator, int frame) {
+        animator.SetFrame(frame, false);
+        animator.state |= tk2dSpriteAnimator.State.Playing;
+        animator.clipTime = frame + ClipFrameMargin - Time.deltaTime * animator.ClipFps;
+    }
+
+    /// <summary>
     /// Has the clip of a sprite play on by a while. One of a state that a step put its creature into in this frame is
-    /// set back by the whole frame until the end of it (see <see cref="HoldForTheFrame"/>), and has no picture to show
-    /// as long as it is before its start: after a long frame, as a member came into a room, that threw, and none of the
-    /// creatures there made up anything in that frame (two test games, 12-23).
+    /// set back by the whole frame until the end of it (see <see cref="HoldForTheFrame"/>), and so is one put at a
+    /// frame (see <see cref="PlayClipFrom"/>): as long as it is before the picture that it shows it has no other to
+    /// show. After a long frame, as a member came into a room, one before its start threw, and none of the creatures
+    /// there made up anything in that frame (two test games, 12-23).
     /// </summary>
     private static void PlayClipOn(tk2dSpriteAnimator animator, float by) {
         var on = by * animator.ClipFps;
-        if (animator.clipTime + on < 0f) {
+        if (animator.clipTime + on < animator.previousFrame) {
             animator.clipTime += on;
         } else {
-            animator.UpdateAnimation(by);
+            _clipPlaysOnBy = by;
+            try {
+                animator.UpdateAnimation(by);
+            } finally {
+                _clipPlaysOnBy = null;
+            }
         }
     }
 

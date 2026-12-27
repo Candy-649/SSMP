@@ -239,13 +239,16 @@ internal partial class CoopSave {
     /// to, as it goes that way before: a crawler that a blow finds in its wall, which goes back into it where no player
     /// is near, came out of the wall by the end of that look as the link was held up, and was 15 s out of it in one
     /// game and in it in the other (two test games, 12-23).</param>
+    /// <param name="Clip">The clip a frame of which takes it out of that state, held at the frame while it waits (see
+    /// <see cref="PutClipAsThere"/>).</param>
     private readonly record struct OwnHold(
         string In,
         string? Into = null,
         string? Way = null,
         bool Told = false,
         float At = 0f,
-        bool Ends = false
+        bool Ends = false,
+        ClipAt? Clip = null
     );
 
     /// <summary>
@@ -1217,6 +1220,7 @@ internal partial class CoopSave {
                 _atStepAsIs.Add(self);
             }
 
+            PutClipAsThere(self, toState);
             _heldOwnSteps.Remove(self);
             _ownWays.Remove(self);
 
@@ -1521,14 +1525,19 @@ internal partial class CoopSave {
         if (waitsHere && !alone) {
             MachineSwitchToStateField?.SetValue(self, null);
             _ownWays.Remove(self);
+            var clip = ClipAtItsFrame(self.ActiveState, way);
             if (!_heldOwnSteps.TryGetValue(self, out var waits) || waits.In != self.ActiveStateName) {
                 _heldOwnSteps[self] = new OwnHold(
                     self.ActiveStateName, forChoice || WaitsAfterOwnTalk(self) ? null : toState.Name,
-                    mayGoAlone ? picked : null, way == null, Time.unscaledTime
+                    mayGoAlone ? picked : null, way == null, Time.unscaledTime, Clip: clip
                 );
                 var still = HoldStillAtCheck(self, forStart && way == FsmEvent.Finished.Name)
                     ? $", held still at a speed of {_heldStill[self].Speed.x:F1}, {_heldStill[self].Speed.y:F1}"
                     : "";
+                if (clip is { } at) {
+                    still += $", with '{at.Clip.name}' held at its frame {at.Frame}";
+                }
+
                 Logger.Info(
                     $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' would go from '{self.ActiveStateName}' to " +
                     $"'{toState.Name}' of '{self.Name}' here, and waits for the scene host's step{still}" +
@@ -1538,6 +1547,11 @@ internal partial class CoopSave {
                 if (mayGoAlone && picked == FsmEvent.Finished.Name && waits.Way != picked &&
                     waits.At < Time.unscaledTime) {
                     _heldOwnSteps[self] = waits with { Ends = true };
+                }
+
+                // It waited for another way out of that state before the clip got to the frame
+                if (clip != null) {
+                    _heldOwnSteps[self] = _heldOwnSteps[self] with { Clip = clip };
                 }
 
                 if (toldInEveryGame) {
@@ -7052,11 +7066,11 @@ internal partial class CoopSave {
     /// <summary>
     /// Lets the creatures that wait here for a step of the game that runs them go on once this game runs them, as the
     /// scene host left the room or as one was handed to this game (see CoopSave.OwnRunners): each takes its state
-    /// again, which decides once more where it goes. What it waited at had told it once, like a roll of its next move,
-    /// and would not again. One that waited only to go into the state that its own way leads to goes into it. And has
-    /// those of them go on the way that they picked here that may, once nothing comes of the game that runs them (see
-    /// CoopSave.OwnAlone), and asks that game for those that wait for long, which it may not have out (see
-    /// CoopSave.OwnRunners).
+    /// again, which decides once more where it goes. What it waited at had told it once, like a roll of its next move
+    /// or a frame of its clip, and would not again. One that waited only to go into the state that its own way leads to
+    /// goes into it. And has those of them go on the way that they picked here that may, once nothing comes of the game
+    /// that runs them (see CoopSave.OwnAlone), asks that game for those that wait for long, which it may not have out
+    /// (see CoopSave.OwnRunners), and keeps the clip whose frame one waits at there (see <see cref="PutClipAsThere"/>).
     /// </summary>
     private void UpdateOwnCreatureHolds() {
         if (_heldOwnSteps.Count == 0) {
@@ -7072,6 +7086,10 @@ internal partial class CoopSave {
 
             var held = pair.Value;
             if (!OwnCreatures.RunsHere(fsm.FsmComponent.gameObject)) {
+                if (held.Clip is { IsThere: true } clip && held.In == fsm.ActiveStateName) {
+                    PlayClipFrom(clip.Animator, clip.Frame);
+                }
+
                 AskForIt(fsm, held);
                 GoOnAlone(fsm, held);
                 continue;
@@ -7087,6 +7105,10 @@ internal partial class CoopSave {
                     ? $"goes from '{held.In}' to '{held.Into}' of '{fsm.Name}'"
                     : $"takes '{held.In}' of '{fsm.Name}' again") + " by itself, as this game runs it now"
             );
+            if (held is { Into: null, Clip: { IsThere: true } again }) {
+                again.Animator.previousFrame = again.Frame - 1;
+            }
+
             fsm.SetStateAsItRuns(held.Into ?? held.In);
         }
     }
