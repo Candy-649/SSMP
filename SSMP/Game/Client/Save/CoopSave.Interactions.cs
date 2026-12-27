@@ -49,12 +49,6 @@ internal partial class CoopSave {
     private const ushort InteractionAfterPartner = 1;
 
     /// <summary>
-    /// Events that close a prompt that waits for an answer, in the order they are tried. The game itself closes a toll
-    /// prompt with the first one when the hero gets hurt.
-    /// </summary>
-    private static readonly string[] PromptCancelEvents = ["HERO DAMAGED", "NO", "FALSE"];
-
-    /// <summary>
     /// The fields of FSM actions that hold the object an action works on, by type of action.
     /// </summary>
     private static readonly Dictionary<Type, FieldInfo[]> ActionTargetFields = new();
@@ -365,6 +359,10 @@ internal partial class CoopSave {
                 }
             }
 
+            if (_promptInteraction == null) {
+                ApplyWaitingStoryItems();
+            }
+
             StartPendingReplays();
         } catch (Exception e) {
             LogInteractionError(e);
@@ -393,6 +391,7 @@ internal partial class CoopSave {
         _pendingReceptacles.Clear();
         ResetRingHolds();
         DropPromptInteraction();
+        ApplyWaitingStoryItems();
     }
 
     /// <summary>
@@ -888,7 +887,8 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Replays the partner's use of a mechanism that is loaded locally, at once if the local copy can play it, or
-    /// otherwise once it can. A prompt that the local hero has open closes first if nothing was paid in it yet.
+    /// otherwise once it can. A prompt that the local hero has open is theirs to answer, and the replay waits until
+    /// they did: a yes of theirs plays the change itself and gets the payment back, and after a no the replay plays.
     /// </summary>
     private void OnMechanismUsed(ClientPlayerData player, CoopSaveUpdate update, GameObject target) {
         var fsm = MachineKeys.Find(target, update.FsmName)?.Fsm;
@@ -942,12 +942,9 @@ internal partial class CoopSave {
         // The replay waits for the local copy, and the flags of the partner wait with it, to be written as it plays: a
         // mechanism that comes back to rest looks at them and goes away as one done long ago, without what it does to
         // the world. The toll of a tube that this player had open as the partner paid went away as its prompt closed,
-        // and the tube it unlocks never came (the user, 10-29). It is queued before the prompt closes, because closing
-        // it can take the mechanism back to its idle state at once
+        // and the tube it unlocks never came (the user, 10-29)
         _pendingReplays[fsm] = (update.StateName, player.Username, new List<CoopSaveUpdate> { update });
-        if (!TryClosePrompt(fsm, player.Username)) {
-            Logger.Info($"The use of mechanism '{fsm.Name}' by {player.Username} waits for the local copy");
-        }
+        Logger.Info($"The use of mechanism '{fsm.Name}' by {player.Username} waits for the local copy");
     }
 
     /// <summary>
@@ -966,9 +963,6 @@ internal partial class CoopSave {
                     ApplyWaitedFlags(pair.Value.Updates);
                     Logger.Info($"Replaying the use of mechanism '{fsm.Name}' by {pair.Value.Name}, which waited");
                     StartReplay(fsm, pair.Value.StateName, states);
-                } else {
-                    // A prompt whose text was still showing closes once it waits for an answer
-                    TryClosePrompt(fsm, pair.Value.Name);
                 }
             }
         }
@@ -987,13 +981,25 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether the local copy of a mechanism can replay a use of the partner now: it is active, the local hero doesn't
-    /// use it, and its change of the world doesn't run or ended in a state of its own.
+    /// Whether the local copy of a mechanism can replay a use of the partner now: it is active or rests switched off,
+    /// the local hero doesn't use it, and its change of the world doesn't run or ended in a state of its own.
     /// </summary>
     private static bool CanReplay(Fsm fsm, CoopMechanism mechanism) {
         var active = fsm.ActiveStateName ?? "";
-        return fsm.Owner != null && fsm.Owner.isActiveAndEnabled && !IsHeroUsing(fsm, mechanism) &&
+        return fsm.Owner != null && (fsm.Owner.isActiveAndEnabled || RestsSwitchedOff(fsm)) &&
+               !IsHeroUsing(fsm, mechanism) &&
                !mechanism.WorldStarts.Values.Any(states => states.Contains(active));
+    }
+
+    /// <summary>
+    /// Whether a mechanism rests with its state machine switched off by the state it is in, as what is put up at the
+    /// shared house does. The game switches it on as a player uses it (PlayMakerNPC.SendEvent), and
+    /// <see cref="StartReplay"/> as it replays a use of the partner.
+    /// </summary>
+    private static bool RestsSwitchedOff(Fsm fsm) {
+        return fsm.Owner.gameObject.activeInHierarchy && fsm.ActiveState?.Actions is { } actions && actions.Any(
+            action => action is HutongGames.PlayMaker.Actions.EnableFsmSelf { Enabled: true, SetEnabled.Value: false }
+        );
     }
 
     /// <summary>
@@ -1042,26 +1048,6 @@ internal partial class CoopSave {
         }
 
         return found;
-    }
-
-    /// <summary>
-    /// Closes the prompt of a mechanism that the partner used, if the local hero has it open, hasn't paid in it yet,
-    /// and it waits for an answer.
-    /// </summary>
-    /// <param name="fsm">The mechanism.</param>
-    /// <param name="partnerName">The name of the member who used it.</param>
-    /// <returns>Whether the prompt was closed.</returns>
-    private bool TryClosePrompt(Fsm fsm, string partnerName) {
-        if (_promptInteraction is not { } interaction || interaction.Target != fsm ||
-            interaction.Currency.Count > 0 || interaction.Items.Count > 0 || !CancelPrompt(fsm)) {
-            return false;
-        }
-
-        Chat(Lang.Pick(
-            $"{partnerName} paid for this, so it is open for you too.", $"{partnerName} 付过了，你这边也开了。"
-        ));
-        Logger.Info($"Closed the prompt of mechanism '{fsm.Name}', which {partnerName} used first");
-        return true;
     }
 
     /// <summary>
@@ -1128,6 +1114,8 @@ internal partial class CoopSave {
             interactable.Deactivate(false);
         }
 
+        fsm.Owner.enabled = true;
+
         // As in an update of the FSM, the transitions that the state fires while it starts wait until it has started
         fsm.SetStateAsItRuns(start);
     }
@@ -1180,10 +1168,10 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether an action of a mechanism belongs to the hero who used it: it ends their dialogue, belongs to their
-    /// prompt, takes or gives back their control, or works on the hero.
+    /// prompt, takes or gives back their control, darkens their screen, or works on the hero.
     /// </summary>
     private static bool IsHeroAction(Fsm fsm, FsmStateAction action, GameObject? hero) {
-        if (action.GetType().Name is "EndDialogue" or "EndInteractEvents" or "HeroControllerMethods" ||
+        if (action.GetType().Name is "EndDialogue" or "EndInteractEvents" or "HeroControllerMethods" or "ScreenFader" ||
             CoopMechanism.IsPromptAction(action)) {
             return true;
         }
@@ -1218,31 +1206,6 @@ internal partial class CoopSave {
         }
 
         return fields;
-    }
-
-    /// <summary>
-    /// Closes the prompt that waits for an answer in a mechanism or the sub-FSM that runs its prompt, the way the game
-    /// closes it when the hero gets hurt.
-    /// </summary>
-    /// <returns>Whether a prompt was closed.</returns>
-    private static bool CancelPrompt(Fsm fsm) {
-        var subFsms = GetRunningSubFsms(fsm);
-        var deepest = subFsms.Count > 0 ? subFsms[subFsms.Count - 1] : fsm;
-        var transitions = deepest.ActiveState?.Transitions ?? [];
-
-        // Only a prompt that still waits for an answer can close without leaving the hero or the payment half done
-        if (!transitions.Any(transition => transition.EventName is "YES" or "TRUE")) {
-            return false;
-        }
-
-        foreach (var eventName in PromptCancelEvents) {
-            if (transitions.Any(transition => transition.EventName == eventName)) {
-                deepest.Event(eventName);
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /// <summary>
@@ -1316,7 +1279,6 @@ internal partial class CoopSave {
 
         interaction.Refunded = true;
         var returned = 0;
-        var shared = 0;
         foreach (var (type, amount) in interaction.Currency) {
             CurrencyManager.AddCurrency(amount, type, true);
             returned++;
@@ -1326,12 +1288,7 @@ internal partial class CoopSave {
             // An item of the story whose removal is shared is taken from both players anyway, so giving it
             // back here would undo that, and which of the two arrived last would decide whether the local
             // player keeps it
-            if (item == null) {
-                continue;
-            }
-
-            if (IsStoryItem(item, out var story) && story.ShareRemoval) {
-                shared++;
+            if (item == null || (IsStoryItem(item, out var story) && story.ShareRemoval)) {
                 continue;
             }
 
@@ -1340,13 +1297,6 @@ internal partial class CoopSave {
         }
 
         if (returned == 0) {
-            // What the story takes for good is gone for both players, so there is nothing to give back
-            if (shared > 0) {
-                Chat(Lang.Pick(
-                    $"{partnerName} {how}, and what you gave is used up too.", $"{partnerName} {how}，你交的也用掉了。"
-                ));
-            }
-
             return;
         }
 

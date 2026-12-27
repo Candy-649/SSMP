@@ -45,6 +45,12 @@ internal partial class CoopSave {
     private readonly HashSet<ulong> _appliedStoryItems = [];
 
     /// <summary>
+    /// The story items that members were given or used up while the local hero was in the prompt of a mechanism (see
+    /// <see cref="OnStoryItem"/>).
+    /// </summary>
+    private readonly List<(ClientPlayerData Player, CoopSaveUpdate Update)> _waitingStoryItems = [];
+
+    /// <summary>
     /// The gifts of a first talk that the local save has settled, as the scene and the path of the character
     /// and the change of the item. A character hands each of its items over once for both players: it isn't sent
     /// to the partner twice, the character doesn't hand the local player one that the partner already got from
@@ -209,7 +215,9 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Gives or takes an item of the story that the partner was given or used up.
+    /// Gives or takes an item of the story that the partner was given or used up. While the local hero is in the prompt
+    /// of a mechanism, once they are through with it, as the partner's use of that mechanism waits too (see
+    /// OnMechanismUsed): the box takes no yes any more once what it asks for is gone, and a yes takes it itself.
     /// </summary>
     private void OnStoryItem(ClientPlayerData player, CoopSaveUpdate update) {
         if (GetCurrentMarker() is not { } marker || !IsMember(player, marker) ||
@@ -217,6 +225,28 @@ internal partial class CoopSave {
             return;
         }
 
+        if (_promptInteraction != null) {
+            _waitingStoryItems.Add((player, update));
+        } else {
+            ApplyStoryItem(player, update);
+        }
+    }
+
+    /// <summary>
+    /// Gives or takes the items of the story that waited until the local hero was through with a prompt.
+    /// </summary>
+    private void ApplyWaitingStoryItems() {
+        foreach (var (player, update) in _waitingStoryItems) {
+            ApplyStoryItem(player, update);
+        }
+
+        _waitingStoryItems.Clear();
+    }
+
+    /// <summary>
+    /// Gives or takes an item of the story that the partner was given or used up in the local save.
+    /// </summary>
+    private void ApplyStoryItem(ClientPlayerData player, CoopSaveUpdate update) {
         var wasApplyingStoryItem = _applyingStoryItem;
         var wasApplyingPartnerTalk = _applyingPartnerTalk;
         _applyingStoryItem = true;

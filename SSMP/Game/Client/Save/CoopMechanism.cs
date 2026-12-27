@@ -201,8 +201,10 @@ internal sealed class CoopMechanism {
             }
         }
 
-        // Wishes, rewards and travel belong to each player or to other rules, and so does an item lying in the world
-        var actions = Reach(states, targets, idle).SelectMany(name => GetActions(states[name]));
+        // Wishes, rewards and travel belong to each player or to other rules, and so does an item lying in the world.
+        // Only what follows the prompt counts: the bell at the shared house gives money at another use of it, once it
+        // is up, and putting it up is for both
+        var actions = Reach(states, prompt, idle).SelectMany(name => GetActions(states[name]));
         if (actions.Any(action => action.GetType().Namespace == "QuestPlaymakerActions" ||
                                   HasPrefix(action, GivePrefixes) ||
                                   action.GetType().Name.StartsWith("BeginSceneTransition", StringComparison.Ordinal)) ||
