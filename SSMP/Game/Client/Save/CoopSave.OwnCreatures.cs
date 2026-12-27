@@ -8167,21 +8167,23 @@ internal partial class CoopSave {
     /// (see <see cref="PlaysOwnMove"/>), a step that a state machine kept and waits for now, or that a blow there cut
     /// its state short for (see <see cref="UpdateKeptSteps"/>), and what such a state sets off in other state machines
     /// as it starts. What a state on the way sets off in a part stays as quiet as it. So does a state that a state
-    /// machine goes through in a frame on what is left of a way of its own (see <see cref="PlayOnInAFrame"/>), and one
-    /// that a creature that had not got up yet goes through as it gets up on its way into a step (see WalkInto).
+    /// machine goes through in a frame on what is left of a way of its own (see <see cref="PlayOnInAFrame"/>), one that
+    /// a creature that had not got up yet goes through as it gets up on its way into a step (see WalkInto), and one on
+    /// the way to the state that a member who has just come in finds it in, which it went through before they came.
     /// </summary>
     private void EnterQuietOnTheWay(Action<Fsm, FsmState> orig, Fsm fsm, FsmState toState) {
         if (_playOn?.Fsm == fsm) {
             _playedOn.Add(toState.Name);
         }
 
-        if (!_takingKeptSteps && !_settingOntoLatest && _playOn == null && _gettingUpFrom == null) {
+        var quiet = _playOn != null || _gettingUpFrom != null ||
+                    _wayInStep is { PartCount: OwnToldPart } && OwnCreatures.PlaysSceneHostsStep(fsm);
+        if (!_takingKeptSteps && !_settingOntoLatest && !quiet) {
             orig(fsm, toState);
             return;
         }
 
-        if (_playOn == null && _gettingUpFrom == null &&
-            (_playingAsIs > 0 || _atStepAsIs.Contains(fsm) || PlaysOwnMove(fsm))) {
+        if (!quiet && (_playingAsIs > 0 || _atStepAsIs.Contains(fsm) || PlaysOwnMove(fsm))) {
             _playingAsIs++;
             try {
                 orig(fsm, toState);

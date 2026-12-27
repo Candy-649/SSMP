@@ -149,7 +149,10 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a state machine is in a state where its creature waits for a player to talk to it (see
     /// Talks.WaitsForOne), or gets to one by itself from there: by ways that the states take by what they do
-    /// themselves (see TakenByItself).
+    /// themselves (see TakenByItself), and none by a blow (see IsSentByAPlayer). The boss who sleeps in the snow on the
+    /// peak gets up once she was struck five times: a member who came back in after she had gone back to her seat found
+    /// her asleep, as the room starts, while she sat awake in the other game, where they waited for each other at her
+    /// talk until she was struck awake here too (both logs of 12-27, 21:28:44 to 21:29:15).
     /// </summary>
     private static bool ComesToTalkByItself(Fsm fsm) {
         if (fsm.ActiveState is not { } from) {
@@ -167,7 +170,8 @@ internal partial class CoopSave {
 
             foreach (var transition in state.Transitions) {
                 if ((transition.ToFsmState ?? fsm.GetState(transition.ToState)) is { } to &&
-                    TakenByItself(state, transition) && seen.Count < MaxWayInSteps && seen.Add(to)) {
+                    TakenByItself(state, transition) && !IsSentByAPlayer(state, transition) &&
+                    seen.Count < MaxWayInSteps && seen.Add(to)) {
                     next.Enqueue(to);
                 }
             }
