@@ -794,9 +794,101 @@ internal partial class GamePatcher {
     private static bool MayTurnToOneInside(GameObject owner) {
         var turns = TurnsOf(owner);
         return turns != null && !IsHeldByTime(turns, Time.unscaledTime) &&
-               !WoundAnswers.ContainsKey(owner.GetInstanceID()) && _woundedNow != owner &&
-               !Save.SharedDice.PlaysAnotherGame && !Entity.PlayerSigns.IsGivingOne &&
+               !WoundAnswers.ContainsKey(owner.GetInstanceID()) && MayTurnNow(owner);
+    }
+
+    /// <summary>
+    /// Whether this game may turn a creature to another player by a look or a roll of its own now: only the game that
+    /// runs it does, and not while a wound or what another player set off plays on it, nor while it follows a song or
+    /// a sign (see <see cref="TurnAtMoveStart"/>).
+    /// </summary>
+    /// <param name="owner">The creature.</param>
+    private static bool MayTurnNow(GameObject owner) {
+        return _woundedNow != owner && !Save.SharedDice.PlaysAnotherGame && !Entity.PlayerSigns.IsGivingOne &&
                !TryGetSongTarget(owner.GetInstanceID(), out _) && Entity.OwnCreatures.RunsHere(owner);
+    }
+
+    /// <summary>
+    /// Answers a creature that lies in wait for a player to come into a range of the room (see
+    /// <see cref="LiesInWait"/>): whether anyone stands in it, and has it go after one of them, however far away in it.
+    /// Where its move starts with the wait (see <see cref="StartsItsMoveInWait"/>), it rolls whom among those who stand
+    /// there as it lies down, or as the first comes after that (see <see cref="PickTarget"/>), and is held to them as
+    /// after any turn, so that it does not turn away from them as it comes out.
+    ///
+    /// Asked about the player it had gone after alone, it lay there while another stood in the range. The three worms
+    /// of a climb, which come out of the wall at the spot nearest to whom they go after, came out for one player each
+    /// time, and turned to the other only as the first went down or as the other stood within their reach: one player
+    /// stood in the upper part of the climb for 90 s with none of them coming, while all three came at the other, who
+    /// tried the lower part again and again (the user's log of 12-27, 23:38:18 to 23:39:48).
+    /// </summary>
+    /// <param name="creature">The creature.</param>
+    /// <param name="range">The range.</param>
+    /// <param name="wait">The state in which it lies in wait.</param>
+    /// <param name="anew">Whether it asks for the first time there, or found nobody as it asked last.</param>
+    /// <returns>Whether a player stands in the range.</returns>
+    private static bool AnswerInWait(GameObject creature, AlertRange range, FsmState wait, bool anew) {
+        var id = creature.GetInstanceID();
+        EndWoundAnswer(creature, id, $"lies in wait by '{range.name}'");
+
+        ReachablePlayers.Clear();
+        foreach (var player in PlayerTargetRegistry.GetTrackedPlayers()) {
+            if (IsValidTargetForAlertRange(range, player)) {
+                ReachablePlayers.Add(player);
+            }
+        }
+
+        if (ReachablePlayers.Count == 0) {
+            return false;
+        }
+
+        var held = GetApprovedEnemyTarget(creature);
+        if (held == null || !ReachablePlayers.Contains(held)) {
+            held = null;
+        } else if (!anew || !StartsItsMoveInWait(wait)) {
+            return true;
+        }
+
+        var pick = PickTarget(creature, TurnsFor(creature), ReachablePlayers, held);
+        if (pick == held) {
+            NoteTurn(id, null);
+            return true;
+        }
+
+        Logger.Info(
+            $"{creature.name} goes after {DescribePlayer(pick)}, who stands in '{range.name}', by which it lies in " +
+            $"wait; weights {DescribeWeights(ReachablePlayers)}"
+        );
+        ApproveEnemyTarget(creature, pick);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the move of a creature that lies in wait starts with the wait: what comes after it aims at the player
+    /// before a move is picked at random, like the spot in the wall nearest to them at which a worm comes out, so that
+    /// a roll where one is picked (see <see cref="TurnAtMoveStart"/>) comes too late for it. The boss of the sands goes
+    /// from its wait straight into such a pick, and rolls there as every creature does: rolled at its wait as well, it
+    /// turned 11 times a minute instead of 5 (two test games, 12-28).
+    /// </summary>
+    /// <param name="wait">The state in which it lies in wait.</param>
+    private static bool StartsItsMoveInWait(FsmState wait) {
+        var seen = new HashSet<FsmState> { wait };
+        var next = new Queue<FsmState>(seen);
+        while (next.Count > 0) {
+            foreach (var transition in next.Dequeue().Transitions ?? []) {
+                if (transition == null || wait.Fsm.GetState(transition.ToState) is not { } to || !seen.Add(to) ||
+                    PicksAMove(to)) {
+                    continue;
+                }
+
+                if (AimsAtAPlayerNow(to)) {
+                    return true;
+                }
+
+                next.Enqueue(to);
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

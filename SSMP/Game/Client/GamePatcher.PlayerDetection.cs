@@ -56,6 +56,17 @@ internal partial class GamePatcher {
     private static GameObject? _askingCreature;
 
     /// <summary>
+    /// The state in which that creature only lies in wait there for a player to come into the range (see
+    /// <see cref="LiesInWait"/>), or null.
+    /// </summary>
+    private static HutongGames.PlayMaker.FsmState? _askingInWait;
+
+    /// <summary>
+    /// Whether that creature asks the range for the first time in its state, or found nobody there as it asked last.
+    /// </summary>
+    private static bool _askingAnew;
+
+    /// <summary>
     /// Alert range name fragments that identify ranges which may validate an existing approved target,
     /// but must not acquire or switch to a new target.
     /// </summary>
@@ -262,13 +273,24 @@ internal partial class GamePatcher {
     /// <param name="first">Whether it is the first time in its state.</param>
     private static void OnCheckAlertRangeApply(Action<CheckAlertRange, bool> orig, CheckAlertRange self, bool first) {
         var owner = self.Fsm?.GameObject is { } asker ? GetEnemyTargetOwner(asker) : null;
-        var before = _askingCreature;
+        var before = (_askingCreature, _askingInWait, _askingAnew);
         _askingCreature = owner != null && owner.GetComponent<HealthManager>() != null ? owner : null;
+        _askingInWait = LiesInWait(self) ? self.State : null;
+        _askingAnew = first || !self.isCurrentlyInRange;
         try {
             orig(self, first);
         } finally {
-            _askingCreature = before;
+            (_askingCreature, _askingInWait, _askingAnew) = before;
         }
+    }
+
+    /// <summary>
+    /// Whether a state machine does nothing in its state but wait for a player to come into the range that it asks
+    /// there: that is the one way out of the state.
+    /// </summary>
+    /// <param name="ask">The action that asks.</param>
+    private static bool LiesInWait(CheckAlertRange ask) {
+        return ask.everyFrame && ask.State?.Transitions is [{ } way] && way.EventName == ask.InRangeEvent?.Name;
     }
 
     /// <summary>
@@ -289,15 +311,21 @@ internal partial class GamePatcher {
         // instead, every time and on both machines, because nothing ever approves a target for something that is not an
         // enemy. That is silent: the swing lands, the state machine asks whether anyone is near enough to be worth
         // opening for, hears no, and slides back to where it started leaving no mark. A range at an end of a passage of
-        // dropping boxes goes by the side that its order is set for (see TryAnswerBoxPassageEnd) A range of the world
+        // dropping boxes goes by the side that its order is set for (see TryAnswerBoxPassageEnd). A range of the world
         // that a creature asks about is asked about the player it goes after, as its own ranges are (see KeptTarget). A
         // boss asks such a range whether the player it goes after hides from it above or beside its arena, and while
         // the partner stood anywhere up there it went to look for a hiding player and charged through the arena from
-        // wall to wall, past the player who fought it on the floor (the user, 11-15)
+        // wall to wall, past the player who fought it on the floor (the user, 11-15). One by which a creature lies in
+        // wait is asked about whoever stands in it (see AnswerInWait)
         if (!BelongsToAnEnemy(self)) {
-            if (_askingCreature is { } creature &&
-                (KeptTarget(creature) ?? GetApprovedEnemyTarget(creature)) is { } target) {
-                return IsValidTargetForAlertRange(self, target);
+            if (_askingCreature is { } creature) {
+                if (_askingInWait is { } wait && MayTurnNow(creature)) {
+                    return AnswerInWait(creature, self, wait, _askingAnew);
+                }
+
+                if ((KeptTarget(creature) ?? GetApprovedEnemyTarget(creature)) is { } target) {
+                    return IsValidTargetForAlertRange(self, target);
+                }
             }
 
             return TryAnswerBoxPassageEnd(self, out var bySide) ? bySide : IsAnyPlayerInsideAlertRange(self);
