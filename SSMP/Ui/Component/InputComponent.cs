@@ -1,5 +1,6 @@
 ﻿using System;
 using SSMP.Ui.Resources;
+using SSMP.Ui.Util;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -164,7 +165,7 @@ internal class InputComponent : Component, IInputComponent {
         Object.DontDestroyOnLoad(textObject);
 
         // Create the actual inputField component
-        InputField = GameObject.AddComponent<InputField>();
+        InputField = GameObject.AddComponent<ComposingInputField>();
         InputField.targetGraphic = Image;
         InputField.placeholder = placeholderTextComponent;
         InputField.textComponent = Text;

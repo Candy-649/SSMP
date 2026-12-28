@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using SSMP.Networking.Packet.Data;
 using SSMP.Ui.Resources;
+using SSMP.Ui.Util;
 using SSMP.Util;
 using TMPro;
 using UnityEngine;
@@ -74,7 +75,7 @@ internal class ChatInputComponent : Component {
         // The field makes its caret as it is switched on, next to the text it has been given by then. Added to an
         // object that is on, it is switched on before it can be given one, and never makes a caret at all
         GameObject.SetActive(false);
-        _inputField = GameObject.AddComponent<TMP_InputField>();
+        _inputField = GameObject.AddComponent<ComposingTextMeshInputField>();
         _inputField.textViewport = textAreaTransform;
         _inputField.textComponent = text;
         _inputField.richText = false;
