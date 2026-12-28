@@ -110,16 +110,16 @@ internal partial class CoopSave {
 
     /// <summary>
     /// What a yes says with it (CoopSaveUpdate.Part) when nobody gave it, because the save that answered has what was
-    /// asked about already, like a wish it completed, so its player saw no box. (CoopSave.FleaGames uses 1.)
+    /// asked about already, like a wish it completed, so its player saw no box.
     /// </summary>
-    private const ushort YesSaveHasIt = 2;
+    private const ushort YesSaveHasIt = 1;
 
     /// <summary>
     /// What a yes to a turn-in at a board says with it when nobody gave it, because there was nothing to ask its player:
     /// they wait for the same at a board themselves, or their save turns none of the wishes in, so they saw no box
     /// (see AgreeToBoardWithoutAsking).
     /// </summary>
-    private const ushort YesWithoutBox = 3;
+    private const ushort YesWithoutBox = 2;
 
     /// <summary>
     /// What a notice that a prompt of the sender is over says with it (CoopSaveUpdate.Part) when the yes went through
@@ -577,8 +577,8 @@ internal partial class CoopSave {
         var what = "";
         var ask = IsRacePrompt(prompt, box)
             ? CreateRaceConfirm(prompt, ref what)
-            : IsFleaGamePrompt(prompt, box)
-                ? CreateFleaGameConfirm(prompt, ref what)
+            : IsSeaGamePrompt(prompt, box)
+                ? CreateSeaGameConfirm(prompt, ref what)
                 : IsAidPrompt(prompt, box)
                     ? CreateAidConfirm(prompt, ref what)
                     : IsOfferPrompt(prompt, box)
@@ -735,7 +735,6 @@ internal partial class CoopSave {
     private static string DescribeAnswerForLog(CoopSaveUpdate answer) {
         if (answer.PartCount == WishConfirmYes) {
             return answer.Part switch {
-                YesWithoutPlaying => "yes, without playing",
                 YesSaveHasIt => "yes, as their save has it already",
                 YesWithoutBox => "yes, without a box, as there was nothing to ask them",
                 _ => "yes"
@@ -774,7 +773,7 @@ internal partial class CoopSave {
 
         var kind = ask.Records[0];
 
-        return kind is WishConfirmAccept or WishConfirmTurnIn or WishConfirmRace or WishConfirmFleaGame
+        return kind is WishConfirmAccept or WishConfirmTurnIn or WishConfirmRace or WishConfirmSeaGame
                    or WishConfirmAid or WishConfirmOffer or WishConfirmItem or WishConfirmDeliveryEnd
             ? (kind, ask.WishNames[0])
             : null;
@@ -831,9 +830,9 @@ internal partial class CoopSave {
             return CreateRaceConfirm(action, ref what);
         }
 
-        // No game of the festival is started by one player alone
-        if (action != null && IsFleaGamePrompt(action, box)) {
-            return CreateFleaGameConfirm(action, ref what);
+        // Nor does one player set out alone for the game out at sea
+        if (action != null && IsSeaGamePrompt(action, box)) {
+            return CreateSeaGameConfirm(action, ref what);
         }
 
         // Nor is a character asked to help in a fight that both of them fight
@@ -1030,12 +1029,7 @@ internal partial class CoopSave {
                     break;
                 case WishConfirmYes:
                     // What every player agreed to starts or goes through, which the local player sees
-                    AnswerHeldConfirm(player, update, update.Part == YesWithoutPlaying
-                        ? Lang.Pick(
-                            $"{player.Username} can't play this right now, so you start without them.",
-                            $"{player.Username} 现在玩不了这个，你先玩。"
-                        )
-                        : null);
+                    AnswerHeldConfirm(player, update, null);
                     break;
                 case WishConfirmNo:
                     // A turn-in that the partner's game refused because their copy is short says what they have, and
@@ -1377,12 +1371,6 @@ internal partial class CoopSave {
                 $"Agreed to the question of {player.Username} ({update.Records[0]}) without asking, because this " +
                 "save already did it"
             );
-            return;
-        }
-
-        // A game whose character offers this player no round now would keep the partner from it for as long as that
-        // lasts, waiting for a yes that can't come (CoopSave.FleaGames)
-        if (AgreeWithoutPlaying(player, update)) {
             return;
         }
 
@@ -2023,7 +2011,7 @@ internal partial class CoopSave {
     /// <param name="key">The key of their question.</param>
     /// <param name="agreed">Whether the answer is yes.</param>
     /// <param name="why">Why a no was given (see <see cref="NoBecauseSaid"/> and the reasons after it), or what a yes
-    /// says with it (<see cref="YesSaveHasIt"/>, and the yes without playing of CoopSave.FleaGames).</param>
+    /// says with it (<see cref="YesSaveHasIt"/>, <see cref="YesWithoutBox"/>).</param>
     private void SendConfirmAnswer(ushort partnerId, ulong key, bool agreed, ushort why = NoBecauseSaid) {
         Send(new CoopSaveUpdate {
             TargetId = partnerId,

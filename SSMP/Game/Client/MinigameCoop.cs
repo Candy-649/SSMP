@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -9,6 +10,8 @@ using SSMP.Hooks;
 using SSMP.Networking.Client;
 using SSMP.Networking.Packet.Data;
 using SSMP.Ui;
+using SSMP.Util;
+using TMProOld;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
@@ -24,19 +27,21 @@ namespace SSMP.Game.Client;
 /// Each player plays them in their own game (see <see cref="PersonalPlaces"/>): every game runs its own round for its
 /// own player, and the score, the saving and how hard it gets are all as when playing alone. Two of the festival's
 /// games were played with the same fleas, which the scene host's game ran, until the user had every game played this
-/// way (2026-10-22). The players start a round together, as each of them says yes to the character who runs the game
-/// (CoopSave.FleaGames).
+/// way (2026-10-22). Each player starts a round as they like, but for the game out at sea, for which they set out
+/// together (CoopSave.SeaGame).
 ///
-/// While the local player plays a round they see nobody else, nor anyone else's attacks, and a player who plays a round
-/// is seen by nobody but those who watch them (see <see cref="UpdateHiding"/>): what they play with is in their own
-/// game only, so anyone else would see them jump at nothing. A player whose round is over while other players in the
-/// room still play one is asked once whether to watch, and is then shown the round of one of them as its player sees
-/// it (see <see cref="MinigameMirror"/>), going on to another with left and right or when that round ends, until
-/// nobody plays any more or they stop watching with the jump button.
+/// While the local player plays a round they see and hear nobody else, and a player who plays a round is seen and heard
+/// by nobody but those who watch them (see <see cref="UpdateHiding"/>): what they play with is in their own game only,
+/// so anyone else would see them jump at nothing. A player who plays none is asked whether to watch (see
+/// <see cref="Offer"/>), and is then shown the round of one of them as its player sees it (see
+/// <see cref="MinigameMirror"/>), going on to another with left and right or when that round ends, until nobody plays
+/// any more or they stop watching with the jump button. The character who runs the game speaks of their own round only
+/// after that.
 ///
 /// The games tell each other which game their player plays a round of, and the score of the round, so that each player
-/// knows whom to hide and whom they can watch, and the festival's score boards show where the others stand. The score
-/// is sent as a total rather than as single points, so a lost or a repeated message cannot make it drift.
+/// knows whom to hide and whom they can watch. The score is sent as a total rather than as single points, so a lost or
+/// a repeated message cannot make it drift. They also tell each other how their player stands in the games of the
+/// festival, which its score board shows and its end goes by (see <see cref="Standing"/>).
 /// </summary>
 internal partial class MinigameCoop {
     /// <summary>
@@ -83,17 +88,36 @@ internal partial class MinigameCoop {
         ),
 
         // The game out at sea, in a room of its own that the yes takes the player to and a talk right after the round
-        // takes them back from. Every player's round is as long as the others', so it counts as played for as long as
-        // the player is in that room, and nobody is left to watch another's
+        // takes them back from. The players set out for it together and every round is as long as the others', so it
+        // counts as played for as long as the player is in that room, and nobody is left to watch another's
         new("Game Control", ["Pause"], [], null)
     ];
 
     /// <summary>
-    /// Reflected field with the text a badge of the score board draws its number into. A badge added at runtime has
-    /// none, so it is taken from the badge it was made from.
+    /// The characters who run the games, by the name of their object and of the state machine that they talk by, with
+    /// the states in which they begin to speak of a round that is over. They wait there until the local player is
+    /// through watching another's (see <see cref="KeepsWords"/>), before the action of the state with the given
+    /// number: the pins' character is who ends the round of a player that stepped out, just before those words.
     /// </summary>
-    private static readonly FieldInfo? BadgeScoreTextField =
-        typeof(ScoreBoardUIBadgeBase).GetField("scoreText", InstanceFlags);
+    private static readonly (string Name, string FsmName, (string StateName, int Action)[] Words)[] Characters = [
+        ("Flea Games Host NPC", "Control", [("Completed", 0)]),
+        ("Lady Bug Large", "Convo", [("Win Level Check", 0), ("Challenge Failed", 0), ("Disqualified 2", 2)])
+    ];
+
+    /// <summary>
+    /// How a player stands in the three games of the festival: whether they have won every one of them, and the best
+    /// score of theirs in each.
+    /// </summary>
+    private readonly record struct Standing(bool HasWonAll, int Juggling, int Bouncing, int Dodging) {
+        /// <summary>
+        /// The best score in the game whose best score the player data keeps under a name.
+        /// </summary>
+        public int BestUnder(string name) => name switch {
+            nameof(PlayerData.fleaGames_juggling_highscore) => Juggling,
+            nameof(PlayerData.fleaGames_bouncing_highscore) => Bouncing,
+            _ => Dodging
+        };
+    }
 
     /// <summary>
     /// The flag of a message about a member's game that says they play a round of one.
@@ -138,6 +162,12 @@ internal partial class MinigameCoop {
     private Game[] _games = [];
 
     /// <summary>
+    /// The characters who run the games in the loaded rooms, by the number of the place that their game is played in
+    /// (see <see cref="PersonalPlaces.TryFindPlace"/>), looked up along with the games.
+    /// </summary>
+    private readonly Dictionary<int, Transform> _characters = new();
+
+    /// <summary>
     /// Whether a room has loaded since the games were last looked up.
     /// </summary>
     private bool _gamesStale = true;
@@ -158,8 +188,8 @@ internal partial class MinigameCoop {
     private int _sentScore;
 
     /// <summary>
-    /// The members that <see cref="_sentGame"/> and <see cref="_sentScore"/> were told to. A member who comes back has
-    /// forgotten them, so they are told again.
+    /// The members that <see cref="_sentGame"/> and <see cref="_sentScore"/> were told to. One who comes back has
+    /// forgotten them, and has another ID, so they are told as anyone who is new.
     /// </summary>
     private readonly HashSet<ushort> _sentTo = [];
 
@@ -176,24 +206,24 @@ internal partial class MinigameCoop {
     private readonly Dictionary<ushort, MemberGame> _memberGames = new();
 
     /// <summary>
-    /// Which players have won every game of the festival, by their ID. Kept for whoever says it rather than only for
+    /// How the players stand in the games of the festival, by their ID. Kept for whoever says it rather than only for
     /// the members: the game that finishes the check first says it at once, often before the other game has finished
     /// its own half, and it is only said again on a change - so a word turned away for coming that early was never
     /// heard at all, and the festival of the other player waited for it for good.
     /// </summary>
-    private readonly Dictionary<ushort, bool> _outroReadyOf = new();
+    private readonly Dictionary<ushort, Standing> _standingOf = new();
 
     /// <summary>
-    /// What the members were last told about the local player having won every game, so it is only sent on a change.
+    /// What the members were last told about how the local player stands, so it is only sent on a change.
     /// </summary>
-    private bool? _sentOutroReady;
+    private Standing? _sentStanding;
 
     /// <summary>
-    /// The members that <see cref="_sentOutroReady"/> was told to. A member who comes back has forgotten it, so they
-    /// are told again: said only on a change, it never changed again once every game was won, and the festival of the
-    /// partner who came back waited for it for good.
+    /// The members that <see cref="_sentStanding"/> was told to. One who comes back has forgotten it, and has another
+    /// ID, so they are told as anyone who is new: said only on a change, it never changed again once every game was won,
+    /// and the festival of the partner who came back waited for it for good.
     /// </summary>
-    private readonly HashSet<ushort> _sentOutroReadyTo = [];
+    private readonly HashSet<ushort> _sentStandingTo = [];
 
     public MinigameCoop(
         NetClient netClient,
@@ -268,7 +298,7 @@ internal partial class MinigameCoop {
         _hooks.Add(
             typeof(ScoreBoardUI).GetMethod("OnEnable", InstanceFlags),
             OnScoreBoardEnable,
-            "the partner's row was not added"
+            "the other players have no rows on the score board"
         );
         _hooks.Add(
             typeof(PlayerData).GetMethod("get_FleaGamesOutroReady", InstanceFlags),
@@ -308,32 +338,29 @@ internal partial class MinigameCoop {
         SceneManager.sceneLoaded -= OnSceneLoaded;
         SceneManager.sceneUnloaded -= OnSceneUnloaded;
 
-        _outroReadyOf.Clear();
-        _sentOutroReady = null;
-        _sentOutroReadyTo.Clear();
+        _standingOf.Clear();
+        _sentStanding = null;
+        _sentStandingTo.Clear();
 
         _sentGame = null;
         _sentScore = 0;
         _sentTo.Clear();
         _memberGames.Clear();
-        _askedSinceRound = false;
         _localGame = null;
-        _playedHere = false;
+        _offer = Offer.Open;
         _room = -1;
     }
 
     /// <summary>
     /// Takes which game a member plays a round of, and their score in it. The score is their total rather than a single
     /// point, and a message that was overtaken on the way is left out, so one that arrives late or twice can only ever
-    /// be ignored. A round that begins begins its score at nothing.
+    /// be ignored. A round that begins begins its score at nothing. Taken from whoever says it, as how they stand is
+    /// (see <see cref="_standingOf"/>): what a player said while a third one's save was being checked, when nobody is a
+    /// member for a moment, was lost, and one whose round ended just then stayed hidden here until their next.
     /// </summary>
     /// <param name="player">The player who sent it.</param>
     /// <param name="update">The update.</param>
     public void OnMemberGame(ClientPlayerData player, CoopSaveUpdate update) {
-        if (!IsMember(player.Id)) {
-            return;
-        }
-
         var member = GetMemberGame(player.Id);
         if (member.Sequence is { } newest && update.Sequence <= newest) {
             return;
@@ -368,32 +395,11 @@ internal partial class MinigameCoop {
             _sentTo.Clear();
         }
 
-        var members = _getMembers();
-        ForgetGone(_sentTo, members);
         var part = game != null ? InGameFlag : (ushort) 0;
-        foreach (var memberId in members) {
+        foreach (var memberId in _getMembers()) {
             if (_sentTo.Add(memberId)) {
                 Send(memberId, CoopSaveUpdateKind.FleaGameScore, (ulong) System.Math.Max(score, 0), part, game,
                     ++_sentSequence);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Forgets the members that were told something who are no longer members, so that one who comes back is told it
-    /// again.
-    /// </summary>
-    private static void ForgetGone(HashSet<ushort> told, IReadOnlyCollection<ushort> members) {
-        List<ushort>? gone = null;
-        foreach (var id in told) {
-            if (!members.Contains(id)) {
-                (gone ??= []).Add(id);
-            }
-        }
-
-        if (gone != null) {
-            foreach (var id in gone) {
-                told.Remove(id);
             }
         }
     }
@@ -407,13 +413,15 @@ internal partial class MinigameCoop {
     /// <param name="part">The flags it carries, if any.</param>
     /// <param name="game">The game it is about, by its name, if any.</param>
     /// <param name="sequence">The number it goes under, if any.</param>
+    /// <param name="scores">The scores it carries, if any.</param>
     private void Send(
         ushort memberId,
         CoopSaveUpdateKind kind,
         ulong key,
         ushort part,
         string? game = null,
-        ulong sequence = 0
+        ulong sequence = 0,
+        List<int>? scores = null
     ) {
         if (!_netClient.IsConnected) {
             return;
@@ -426,7 +434,8 @@ internal partial class MinigameCoop {
                 Key = key,
                 Part = part,
                 ObjectPath = game ?? "",
-                Sequence = sequence
+                Sequence = sequence,
+                Amounts = scores ?? []
             }
         );
     }
@@ -470,12 +479,14 @@ internal partial class MinigameCoop {
         }
 
         _gamesStale = false;
+        _characters.Clear();
         var games = new List<Game>();
         foreach (var fsm in RoomParts.All<PlayMakerFSM>()) {
             if (fsm.Fsm == null) {
                 continue;
             }
 
+            NoteCharacter(fsm);
             foreach (var kind in GameKinds) {
                 if (fsm.Fsm.Name != kind.FsmName) {
                     continue;
@@ -491,6 +502,28 @@ internal partial class MinigameCoop {
         }
 
         _games = games.ToArray();
+    }
+
+    /// <summary>
+    /// Takes note of a character who runs a game, if a state machine is the one that they talk by, and has it wait
+    /// before it speaks of a round that is over (see <see cref="Characters"/>).
+    /// </summary>
+    private void NoteCharacter(PlayMakerFSM fsm) {
+        foreach (var (name, fsmName, words) in Characters) {
+            if (fsm.gameObject.name != name || fsm.Fsm.Name != fsmName ||
+                !PersonalPlaces.TryFindPlace(fsm.gameObject, out var place)) {
+                continue;
+            }
+
+            _characters[place] = fsm.transform;
+            foreach (var (stateName, action) in words) {
+                var state = fsm.GetState(stateName);
+                if (state.Actions[action] is not WaitWhileAction) {
+                    state.IsSequence = true;
+                    fsm.InsertAction(stateName, new WaitWhileAction(KeepsWords), action);
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -511,7 +544,8 @@ internal partial class MinigameCoop {
     }
 
     /// <summary>
-    /// Forgets what the local player played and was asked about in the room before, once they are in another room.
+    /// Forgets a round that the local player left before the character who runs the game spoke of it, once they are in
+    /// another room.
     /// </summary>
     private void NoteRoom() {
         var room = SceneManager.GetActiveScene().handle;
@@ -520,17 +554,24 @@ internal partial class MinigameCoop {
         }
 
         _room = room;
-        _playedHere = false;
-        _askedSinceRound = false;
+        if (_offer == Offer.AtWords) {
+            _offer = Offer.Open;
+        }
     }
 
     /// <summary>
-    /// Takes whether a player has won every game of the festival, which counts once they are a member.
+    /// Takes how a player stands in the games of the festival, which counts once they are a member.
     /// </summary>
     /// <param name="player">The player who sent it.</param>
     /// <param name="update">The update.</param>
-    public void OnMemberOutroReady(ClientPlayerData player, CoopSaveUpdate update) {
-        _outroReadyOf[player.Id] = update.Part != 0;
+    public void OnMemberStanding(ClientPlayerData player, CoopSaveUpdate update) {
+        if (update.Amounts is not [var juggling, var bouncing, var dodging]) {
+            return;
+        }
+
+        var standing = new Standing(update.Part != 0, juggling, bouncing, dodging);
+        _standingOf[player.Id] = standing;
+        Logger.Info($"{player.Username} stands in the games of the festival with {standing}");
     }
 
     /// <summary>
@@ -548,7 +589,7 @@ internal partial class MinigameCoop {
         }
 
         foreach (var memberId in _getMembers()) {
-            if (!_outroReadyOf.TryGetValue(memberId, out var memberReady) || !memberReady) {
+            if (!_standingOf.TryGetValue(memberId, out var standing) || !standing.HasWonAll) {
                 return false;
             }
         }
@@ -559,8 +600,8 @@ internal partial class MinigameCoop {
     /// <summary>
     /// Everything about the games that is done every frame: telling the members which game the local player is in,
     /// sending the picture of their round to those who watch it, asking about and keeping up watching another player's
-    /// round, hiding who should not be seen, and telling the members whether the local player has won every game of
-    /// the festival.
+    /// round, hiding who should not be seen, and telling the members how the local player stands in the games of the
+    /// festival.
     /// </summary>
     /// <param name="hero">The hero controller that updated.</param>
     private void OnHeroControllerUpdate(HeroController hero) {
@@ -586,121 +627,153 @@ internal partial class MinigameCoop {
             _localGame = local;
         }
 
-        // After each round of their own, a player is asked once whether to watch the others
         if (local != null) {
-            _playedHere = true;
-            _askedSinceRound = false;
+            _offer = Offer.AtWords;
         }
 
         SendLocalGame(local);
         UpdateWatchers(local);
         UpdateWatching(hero, local);
         UpdateHiding(hero, local);
-        SendOutroReady(members);
+        SendStanding(members);
     }
 
     /// <summary>
-    /// Tells the members when the local player has won every game of the festival or no longer has. Read from the three
-    /// games one by one rather than from the answer above, which this game's own hook has already changed.
+    /// Tells the members how the local player stands in the games of the festival, whenever that changes. Whether they
+    /// have won every one is read from the three games one by one rather than from the answer above, which this game's
+    /// own hook has already changed.
     /// </summary>
-    private void SendOutroReady(IReadOnlyCollection<ushort> members) {
+    private void SendStanding(IReadOnlyCollection<ushort> members) {
         var playerData = PlayerData.instance;
         if (playerData == null) {
             return;
         }
 
-        var ready = playerData.FleaGamesIsJugglingChampion &&
-                    playerData.FleaGamesIsBouncingChampion &&
-                    playerData.FleaGamesIsDodgingChampion;
-        if (_sentOutroReady != ready) {
-            _sentOutroReady = ready;
-            _sentOutroReadyTo.Clear();
+        var standing = new Standing(
+            playerData.FleaGamesIsJugglingChampion &&
+            playerData.FleaGamesIsBouncingChampion &&
+            playerData.FleaGamesIsDodgingChampion,
+            playerData.fleaGames_juggling_highscore,
+            playerData.fleaGames_bouncing_highscore,
+            playerData.fleaGames_dodging_highscore
+        );
+        if (_sentStanding != standing) {
+            _sentStanding = standing;
+            _sentStandingTo.Clear();
         }
 
-        ForgetGone(_sentOutroReadyTo, members);
         foreach (var memberId in members) {
-            if (_sentOutroReadyTo.Add(memberId)) {
-                Send(memberId, CoopSaveUpdateKind.FleaGamesOutroReady, 0, (ushort) (ready ? 1 : 0));
+            if (_sentStandingTo.Add(memberId)) {
+                Send(
+                    memberId, CoopSaveUpdateKind.FleaGamesStanding, 0, (ushort) (standing.HasWonAll ? 1 : 0),
+                    scores: [standing.Juggling, standing.Bouncing, standing.Dodging]
+                );
             }
         }
     }
 
     /// <summary>
-    /// Hook for the score board appearing, which gives each member a row of their own on it. The board sorts the
-    /// rows it finds by their score, so each row places itself among the others rather than being put somewhere.
+    /// Hook for the score board appearing, on which each member has a row in the column of every game, as the local
+    /// player does, with their name and their best score. The board sorts the rows that it finds by their scores.
+    ///
+    /// Before, a member had one row, in the first column, for whichever game they played last and what they scored in
+    /// it, and that went into the row of the local player instead of their own, which kept the number that it was made
+    /// with. Both were called Hornet (a picture of 12-28: 0 above the 4 of a character, and 5 below it).
     /// </summary>
     /// <param name="orig">The original method.</param>
     /// <param name="self">The score board.</param>
     private void OnScoreBoardEnable(Action<ScoreBoardUI> orig, ScoreBoardUI self) {
+        foreach (var own in self.GetComponentsInChildren<ScoreBoardUIBadgeHero>(true)) {
+            foreach (var memberId in _getMembers()) {
+                var row = own.transform.parent.GetComponentsInChildren<MemberScoreBadge>(true)
+                    .FirstOrDefault(badge => badge.MemberId == memberId) ?? AddMemberRow(own, memberId);
+                if (_playerData.TryGetValue(memberId, out var player)) {
+                    row.NameText.text = player.Username;
+                }
+            }
+        }
+
         orig(self);
-
-        var added = false;
-        foreach (var memberId in _getMembers().OrderBy(id => id)) {
-            added |= AddMemberRow(self, memberId);
-        }
-
-        if (added) {
-            self.Refresh();
-        }
+        self.StartCoroutine(FitColumns(self));
     }
 
     /// <summary>
-    /// Gives a member a row on a score board, made from the row that shows the local player's own score so that it
-    /// matches the others. Does nothing if they already have one. The row shows only while they are a member.
+    /// Gives a member a row in a column of a score board, made from the row of the local player so that it matches the
+    /// others. It shows while they are a member, once the game of the column was played, as that row does.
     /// </summary>
-    /// <param name="board">The score board.</param>
+    /// <param name="own">The badge of the row of the local player in that column.</param>
     /// <param name="memberId">The ID of the member.</param>
-    /// <returns>Whether a row was added.</returns>
-    private bool AddMemberRow(ScoreBoardUI board, ushort memberId) {
-        if (board.GetComponentsInChildren<FleaPartnerScoreBadge>(true).Any(badge => badge.MemberId == memberId)) {
-            return false;
-        }
+    private MemberScoreBadge AddMemberRow(ScoreBoardUIBadgeHero own, ushort memberId) {
+        var row = Object.Instantiate(own.gameObject, own.transform.parent);
+        row.name = $"SSMP Score {memberId}";
+        row.SetActive(false);
 
-        var hero = board.GetComponentInChildren<ScoreBoardUIBadgeHero>(true);
-        if (hero == null) {
-            return false;
-        }
+        // The copy is the local player's row until its own badge is taken off it, which alone knows the text of this
+        // row that the score is drawn into
+        var copied = row.GetComponent<ScoreBoardUIBadgeHero>();
+        var badge = row.AddComponent<MemberScoreBadge>();
+        badge.scoreText = copied.scoreText;
+        Object.DestroyImmediate(copied);
 
-        var row = Object.Instantiate(hero.gameObject, hero.transform.parent);
-        row.name = $"SSMP Partner Score {memberId}";
+        // The name is a text of the game's, which would put its own words there again. A name longer than the place
+        // for it is cut short, as the score is right below
+        var gameText = row.GetComponentInChildren<SetTextMeshProGameText>(true);
+        badge.NameText = gameText.GetComponent<TMP_Text>();
+        badge.NameText.enableWordWrapping = false;
+        badge.NameText.OverflowMode = TextOverflowModes.Ellipsis;
+        Object.DestroyImmediate(gameText);
 
-        // The copy is still the local player's row until its own badge is taken off it
-        foreach (var copied in row.GetComponents<ScoreBoardUIBadgeBase>()) {
-            Object.DestroyImmediate(copied);
-        }
-
-        var badge = row.AddComponent<FleaPartnerScoreBadge>();
         badge.MemberId = memberId;
+        badge.GetScore = () =>
+            _standingOf.TryGetValue(memberId, out var standing) ? standing.BestUnder(own.scoreInt) : 0;
+        badge.IsShown = () => own.IsVisible && IsMember(memberId);
+        return badge;
+    }
 
-        // A badge draws its number into a text of its own object, which a badge added at runtime has no reference
-        // to, so it is taken from the row this one was copied from
-        BadgeScoreTextField?.SetValue(badge, BadgeScoreTextField.GetValue(hero));
-        badge.GetScore = () => _memberGames.TryGetValue(memberId, out var member) ? member.Score : 0;
-        badge.IsShown = () => IsMember(memberId);
+    /// <summary>
+    /// Makes a column of a score board that has more rows than its own smaller, so that it still ends above what is
+    /// drawn below it, with its top where it was. Its own are one for each character, of whom one is on it only later
+    /// on, and one for the local player. Done a frame after the board appears, as that character takes their row off
+    /// only as it starts.
+    /// </summary>
+    private static IEnumerator FitColumns(ScoreBoardUI board) {
+        yield return null;
 
-        row.SetActive(true);
-        return true;
+        foreach (var column in board.columns) {
+            var rows = column.GetComponentsInChildren<ScoreBoardUIBadgeBase>(true);
+            var ownRows = rows.Count(row => row is not MemberScoreBadge);
+            var shownRows = rows.Count(row => row.gameObject.activeSelf);
+            var size = Mathf.Min(1f, (float) ownRows / shownRows);
+            var area = (RectTransform) column;
+            area.anchoredPosition += Vector2.up * (area.rect.height / 2f * (area.localScale.y - size));
+            area.localScale = new Vector3(size, size, 1f);
+        }
     }
 }
 
 /// <summary>
-/// A row of a score board of the festival that shows how many fleas a member has hit. The board asks every row it finds
-/// for its score and puts them in order, so this one ranks itself against the local player and the characters already
-/// on the board without any of them being touched.
+/// A row of the score board of the festival that shows the best score of a member in the game of its column. The board
+/// asks every row it finds for its score and puts them in order, so this one ranks itself against the local player and
+/// the characters already on the board without any of them being touched.
 /// </summary>
-internal class FleaPartnerScoreBadge : ScoreBoardUIBadgeBase {
+internal class MemberScoreBadge : ScoreBoardUIBadgeBase {
     /// <summary>
     /// The ID of the member whose row it is.
     /// </summary>
     public ushort MemberId { get; set; }
 
     /// <summary>
-    /// Gets how many fleas the member has hit.
+    /// The text of the row that says whose it is.
+    /// </summary>
+    public TMP_Text NameText { get; set; } = null!;
+
+    /// <summary>
+    /// Gets the best score of the member.
     /// </summary>
     public Func<int>? GetScore { get; set; }
 
     /// <summary>
-    /// Gets whether the row is shown, which is while its player is a member.
+    /// Gets whether the row is shown.
     /// </summary>
     public Func<bool>? IsShown { get; set; }
 
@@ -708,7 +781,7 @@ internal class FleaPartnerScoreBadge : ScoreBoardUIBadgeBase {
     public override int Score => GetScore?.Invoke() ?? 0;
 
     /// <inheritdoc />
-    public override bool IsVisible => GetScore != null && (IsShown?.Invoke() ?? true);
+    public override bool IsVisible => IsShown?.Invoke() ?? false;
 }
 
 /// <summary>

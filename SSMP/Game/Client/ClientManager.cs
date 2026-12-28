@@ -431,7 +431,7 @@ internal class ClientManager {
         _coopSave.OnFleaGameScore = _minigameCoop.OnMemberGame;
         _coopSave.OnMinigameWatch = _minigameCoop.OnMemberWatch;
         _coopSave.OnPartnerFlagSet = _arenaCoop.OnPartnerFlagSet;
-        _coopSave.OnFleaGamesOutroReady = _minigameCoop.OnMemberOutroReady;
+        _coopSave.OnFleaGamesStanding = _minigameCoop.OnMemberStanding;
         _fsmPatcher = new FsmPatcher();
 
         _commandManager = new ClientCommandManager();

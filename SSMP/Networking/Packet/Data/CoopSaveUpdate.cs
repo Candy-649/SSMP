@@ -528,10 +528,12 @@ internal enum CoopSaveUpdateKind : byte {
     FleaGameScore,
 
     /// <summary>
-    /// Whether the sender has won every game of the festival, which is what a character there waits for before
-    /// taking both players on to what follows. <see cref="CoopSaveUpdate.Part"/> is 1 for won and 0 for not.
+    /// How the sender stands in the games of the festival. <see cref="CoopSaveUpdate.Part"/> is 1 if they have won
+    /// every one of them, which is what a character there waits for before taking all the players on to what follows,
+    /// and 0 if not. <see cref="CoopSaveUpdate.Amounts"/> are their best scores, which the score board there shows:
+    /// hitting fleas up, bouncing on them and dodging them, in that order.
     /// </summary>
-    FleaGamesOutroReady,
+    FleaGamesStanding,
 
     /// <summary>
     /// The sender has died while the other members were all waiting to be pulled back up, so there is nobody left to

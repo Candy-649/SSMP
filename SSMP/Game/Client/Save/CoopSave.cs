@@ -324,9 +324,9 @@ internal partial class CoopSave {
     public Action<ClientPlayerData, CoopSaveUpdate>? OnMinigameWatch { get; set; }
 
     /// <summary>
-    /// Takes whether the partner has won every game of the festival.
+    /// Takes how the partner stands in the games of the festival.
     /// </summary>
-    public Action<ClientPlayerData, CoopSaveUpdate>? OnFleaGamesOutroReady { get; set; }
+    public Action<ClientPlayerData, CoopSaveUpdate>? OnFleaGamesStanding { get; set; }
 
     /// <summary>
     /// Registers the hooks, which stay for as long as the game runs because the save menu is used before connecting.
@@ -1333,8 +1333,8 @@ internal partial class CoopSave {
             case CoopSaveUpdateKind.FleaGameScore:
                 OnFleaGameScore?.Invoke(player, update);
                 break;
-            case CoopSaveUpdateKind.FleaGamesOutroReady:
-                OnFleaGamesOutroReady?.Invoke(player, update);
+            case CoopSaveUpdateKind.FleaGamesStanding:
+                OnFleaGamesStanding?.Invoke(player, update);
                 break;
             case CoopSaveUpdateKind.MinigameWatch:
                 OnMinigameWatch?.Invoke(player, update);
