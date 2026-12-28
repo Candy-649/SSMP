@@ -216,7 +216,8 @@ internal partial class GamePatcher {
     /// <summary>
     /// Hook for the start of a thing that sways about. One of the room that a player can touch starts along its sway by
     /// the dice of the room, and goes by the time of the room from then on (see <see cref="OnSwayUpdate"/>). Not a
-    /// creature, whose state machine starts and stops its sway: some pods to bounce off have health as well, but none.
+    /// creature, whose state machine starts and stops its sway, and whose steps tell it (see <see cref="WriteWalk"/>):
+    /// some pods to bounce off have health as well, but none.
     /// </summary>
     private static void OnSwayStart(Action<AmbientSway> orig, AmbientSway self) {
         var health = self.GetComponentInParent<HealthManager>(true);

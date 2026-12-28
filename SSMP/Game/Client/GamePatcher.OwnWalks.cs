@@ -370,9 +370,22 @@ internal partial class GamePatcher {
     /// <summary>
     /// Writes where the walk of a creature that every game runs by itself is, for a step of the scene host's: whether
     /// it walks, stands a while or turns, which way it faces, how long each goes on yet, and how many numbers of its
-    /// walk it rolled; for a WalkerV2, see <see cref="WriteWalkV2"/>. Nothing for a creature with neither.
+    /// walk it rolled; for a WalkerV2, see <see cref="WriteWalkV2"/>; for one that sways about where it is by a sum of
+    /// waves (AmbientSway), how far along them it is, from where. Nothing for any other creature.
+    ///
+    /// The sway goes on from where each game started it, by a number that each rolled: the great crystals that shoot
+    /// spikes swayed up to 2 apart in the two games, were put where the scene host's was as they stopped for each shot,
+    /// and were back where their own sway had them after it (both logs of 12-27, 21:03 to 21:10).
     /// </summary>
     internal static void WriteWalk(BinaryWriter writer, GameObject creature) {
+        if (creature.TryGetComponent<AmbientSway>(out var sway)) {
+            writer.Write(sway.time);
+            writer.Write(sway.timeOffset);
+            writer.Write(sway.initialPosition.x);
+            writer.Write(sway.initialPosition.y);
+            return;
+        }
+
         if (creature.TryGetComponent<WalkerV2>(out var walkerV2)) {
             WriteWalkV2(writer, walkerV2, creature);
             return;
@@ -406,6 +419,14 @@ internal partial class GamePatcher {
     /// <param name="cameInWordAge">Where the local player has just come into the room, how old the word is, in seconds
     /// (see CoopSave.AgeOf); null otherwise.</param>
     internal static void PutWalk(BinaryReader reader, GameObject creature, float? cameInWordAge) {
+        if (creature.TryGetComponent<AmbientSway>(out var sway)) {
+            sway.time = reader.ReadSingle() + (sway.active ? cameInWordAge ?? 0f : 0f);
+            sway.timeOffset = reader.ReadSingle();
+            sway.initialPosition = new Vector3(reader.ReadSingle(), reader.ReadSingle(), sway.initialPosition.z);
+            sway.nextUpdateTime = 0f;
+            return;
+        }
+
         if (creature.TryGetComponent<WalkerV2>(out var walkerV2)) {
             PutWalkV2(reader, walkerV2, creature, cameInWordAge);
             return;

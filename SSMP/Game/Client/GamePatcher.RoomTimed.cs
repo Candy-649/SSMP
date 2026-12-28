@@ -416,16 +416,24 @@ internal partial class GamePatcher {
 
     /// <summary>
     /// Hook for the frame of a thing that sways about, which goes by the time of the room in a session if a player can
-    /// touch it (see <see cref="OnSwayStart"/>).
+    /// touch it (see <see cref="OnSwayStart"/>). A creature that every game runs by itself sways as far on as in the
+    /// game that told of it last (see <see cref="WriteWalk"/>), and makes up at once the time that this game loses as
+    /// it stands still for a moment, by a blow or a long frame: two games that lost 1.4 s more or less than each other
+    /// had it up to 0.9 apart (two test games, 12-28).
     /// </summary>
     private void OnSwayUpdate(Action<AmbientSway> orig, AmbientSway self) {
-        if (_netClient.IsConnected && self.active && RoomTimed.Contains(self)) {
-            // The game adds the length of the frame. One that moves so many times a second does so again no later than
-            // that from now: set back with the time of the room, it would stand still until that time comes again
-            self.time = RoomTimeNow - Time.deltaTime;
-            self.nextUpdateTime = Mathf.Min(
-                self.nextUpdateTime, self.time + self.updateOffset + 1f / self.profile.Fps
-            );
+        if (_netClient.IsConnected && self.active) {
+            if (RoomTimed.Contains(self)) {
+                // The game adds the length of the frame. One that moves so many times a second does so again no later
+                // than that from now: set back with the time of the room, it would stand still until that time comes
+                // again
+                self.time = RoomTimeNow - Time.deltaTime;
+                self.nextUpdateTime = Mathf.Min(
+                    self.nextUpdateTime, self.time + self.updateOffset + 1f / self.profile.Fps
+                );
+            } else if (OwnCreatures.Has(self.gameObject)) {
+                self.time += Time.unscaledDeltaTime - Time.deltaTime;
+            }
         }
 
         orig(self);
