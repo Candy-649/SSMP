@@ -907,6 +907,8 @@ internal partial class CoopSave {
         GamePatcher.TellsRoomRolls = (scene, parts, rounds) => SendToRoomMembers(RoomRolls(scene, parts, rounds, false));
         GamePatcher.TellsWalk = TellOwnWalk;
         GamePatcher.LineMoved = NoteLineMove;
+        CreatureMoves.IsRound = (fsm, state) =>
+            GoesRound(fsm, state) && !FoughtLately(OwnCreatures.Owning(fsm.GameObject) ?? fsm.GameObject);
         RegisterRunnerHooks();
         ToldParts.OwnPick = OwnPickOf;
         ToldParts.ToldOwnPick = TellOwnPick;
@@ -1583,10 +1585,7 @@ internal partial class CoopSave {
                 $"and goes from '{self.ActiveStateName}' to '{toState.Name}' of '{self.Name}' by '{way}' by itself"
             );
         } else if (byItself && follows) {
-            Logger.Info(
-                $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' goes from '{self.ActiveStateName}' to " +
-                $"'{toState.Name}' of '{self.Name}' by '{way}' here by itself, by what it does itself"
-            );
+            CreatureMoves.Mark(self, "itself");
         } else if (byNoise && follows) {
             Logger.Info(
                 $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' goes from '{self.ActiveStateName}' to " +
@@ -1750,6 +1749,7 @@ internal partial class CoopSave {
         // user's log of 11-29, 20:15:36.375; the user, 11-25)
         var kept = ReachKeptStep(self, toState.Name);
         if (kept != null) {
+            CreatureMoves.Mark(self, $"itself, told {Time.unscaledTime - kept.CameAt:F2} s before");
             steps.Clear();
             ReachRound(self, kept, body.position);
 
@@ -1819,12 +1819,7 @@ internal partial class CoopSave {
         if (OwnCreatures.RunsHere(self.GameObject) && !hit && tells &&
             (!dances || struck || CoopHits.TakesAnothersBlow || _dyingOfBlow != null || DyingOf(creature) != null) &&
             !StartsSilentRounds(self, toState, creature, teller, struck)) {
-            Logger.Info(
-                $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' goes from '{self.ActiveStateName}' to " +
-                $"'{toState.Name}' of '{self.Name}'" + (struck ? " at a blow" : "") +
-                $" after {step.Counts.Count / 2} kinds of rolls, as the members in the room are told" +
-                FacingChecksOf(self.ActiveState)
-            );
+            CreatureMoves.Mark(self, $"told{FacingChecksOf(self.ActiveState)}");
             NoteSetOff(self, true);
 
             // With what another state machine that told it to go on set on it there, which the others take with the
@@ -4042,10 +4037,6 @@ internal partial class CoopSave {
         // away). A member who has just come in is put where it is there, wherever their own is. The step is kept until
         // it gets there (see KeepOwnStep)
         if (keeps) {
-            Logger.Info(
-                $"[Own creatures] '{place}' went to '{update.StateName}' of '{fsm.Name}' in {player.Username}'s " +
-                $"game, which it gets to here by itself from '{fsm.ActiveStateName}'"
-            );
             KeepOwnStep(fsm, player, update);
             CompareRound(player, fsm, update, null);
             return;

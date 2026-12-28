@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Text;
 using HutongGames.PlayMaker;
 using SSMP.Game.Client.Entity;
 using SSMP.Game.Client.Save;
@@ -15,9 +16,17 @@ namespace SSMP.Game.Client;
 
 /// <summary>
 /// The [Creatures] lines of the log: every state that a state machine of a creature goes through in this game, one line
-/// as it leaves the state, with how long it was in it, where the creature (or the part of it with the state machine)
-/// was as it came into it and as it left, how far it went each way meanwhile, what took it on, its health and whom it
-/// goes after (the user, 11-25). The lines of two games side by side show where a creature went otherwise.
+/// as it leaves a state that it was in for a while, with how long that was, where the creature (or the part of it with
+/// the state machine) was as it came into it and as it left, how far beyond both it went meanwhile, how fast it went,
+/// and where it went on to in that frame, through how many states ever, each with what took it there (the user, 11-25).
+/// The lines of two games side by side show where a creature went otherwise.
+///
+/// These lines and those of the steps that the games tell each other were 85 of the 104 MB that an evening of 4.5 h
+/// wrote, half of them of a room of flies that went to and fro (12-27, 12-28). A line leaves out, so, what goes without
+/// saying: the event of a way that a state went on by as it was done (FINISHED), and the speed of what stands still.
+/// What the step was to the other games stands with it (see <see cref="Mark"/>). And a round that a creature goes by
+/// itself, out of a fight, is written once: from then on its steps are counted, and told once a minute and before the
+/// next line of anything else that it does (see <see cref="IsRound"/>).
 /// </summary>
 internal static class CreatureMoves {
     /// <summary>
@@ -31,6 +40,28 @@ internal static class CreatureMoves {
     /// an object can be taken as a creature once the room settles.
     /// </summary>
     private const float NotCreatureTime = 2f;
+
+    /// <summary>
+    /// How long, in seconds, the steps of a round that a creature goes by itself are counted at most before a line
+    /// tells how many there were.
+    /// </summary>
+    private const float RoundLineTime = 60f;
+
+    /// <summary>
+    /// Whether a step of a creature into a state is one of a round that it goes by itself, out of a fight (see
+    /// CoopSave.GoesRound and CoopSave.FoughtLately).
+    /// </summary>
+    internal static Func<HutongGames.PlayMaker.Fsm, FsmState, bool>? IsRound;
+
+    /// <summary>
+    /// What the next step of each of these state machines is to the other games (see <see cref="Mark"/>).
+    /// </summary>
+    private static readonly Dictionary<HutongGames.PlayMaker.Fsm, string> Marks = new();
+
+    /// <summary>
+    /// The state machines that went on in this frame, whose lines are written at its end.
+    /// </summary>
+    private static readonly List<Track> Unwritten = [];
 
     /// <summary>
     /// The state machines of creatures seen in this room, each with the state it is in and where it went in it.
@@ -77,18 +108,33 @@ internal static class CreatureMoves {
             new Action<Action<FsmState>, FsmState>(OnEnter)
         );
         SceneManager.activeSceneChanged += (_, _) => {
+            WriteLines();
+            foreach (var track in Tracks.Values) {
+                WriteRound(track);
+            }
+
             Tracks.Clear();
             NotCreatures.Clear();
+            Marks.Clear();
         };
     }
 
     /// <summary>
-    /// Hook for a state being entered, which writes the line of the state that a creature's state machine leaves.
+    /// Says what the step that a state machine takes now is to the other games, which the line of the step has in
+    /// brackets: that they are told it, or that it took it by itself in a game that follows another's, and how long
+    /// after the word of it came.
+    /// </summary>
+    internal static void Mark(HutongGames.PlayMaker.Fsm fsm, string mark) {
+        Marks[fsm] = mark;
+    }
+
+    /// <summary>
+    /// Hook for a state being entered, which has the state that a creature's state machine leaves in the log.
     /// </summary>
     private static void OnEnter(Action<FsmState> orig, FsmState self) {
         try {
             if (self.Fsm is { } fsm) {
-                Note(fsm, self.Name, () => CauseOf(fsm, self));
+                Note(fsm, self);
             }
         } catch (Exception e) {
             Failed(e);
@@ -105,11 +151,12 @@ internal static class CreatureMoves {
     }
 
     /// <summary>
-    /// Notes that a state machine goes into a state, and writes the line of the state that it leaves if it is a
-    /// creature's, with what took it there.
+    /// Notes that a state machine goes into a state, and has the state that it leaves on the line of the frame, if it
+    /// is a creature's, with what took it there.
     /// </summary>
-    private static void Note(HutongGames.PlayMaker.Fsm fsm, string stateName, Func<string> cause) {
+    private static void Note(HutongGames.PlayMaker.Fsm fsm, FsmState state) {
         var now = Time.time;
+        var mark = Marks.Remove(fsm, out var said) ? $" ({said})" : "";
         if (!Tracks.TryGetValue(fsm, out var track)) {
             if (Time.unscaledTime - _notCreaturesSince > NotCreatureTime) {
                 NotCreatures.Clear();
@@ -125,11 +172,10 @@ internal static class CreatureMoves {
             track.Machine = MachineName(fsm);
             Tracks[fsm] = track;
             WatchFrames();
-            Start(track, stateName, now);
-            Write(
-                $"[Creatures] '{track.Name}' '{track.Machine}' is first seen in '{stateName}' at " +
-                $"({track.From.x:F1}, {track.From.y:F1}){cause()}{About(track)}"
-            );
+            Start(track, state.Name, now);
+            WriteRound(track);
+            Begin(track, $" is first seen at {Shown(track.From)} in '{state.Name}'{CauseOf(fsm, state)}{mark}");
+            track.Repeats = false;
             return;
         }
 
@@ -139,27 +185,149 @@ internal static class CreatureMoves {
 
         var at = (Vector2) track.Body.transform.position;
         Grow(track, at);
-        Write(
-            $"[Creatures] '{track.Name}' '{track.Machine}': '{track.State}' {now - track.Since:F2} s, " +
-            $"({track.From.x:F1}, {track.From.y:F1}) to ({at.x:F1}, {at.y:F1}), " +
-            $"x {track.Min.x:F1}..{track.Max.x:F1}, y {track.Min.y:F1}..{track.Max.y:F1}{SpeedOf(track)}; " +
-            $"then '{stateName}'{cause()}{About(track)}"
-        );
-        Start(track, stateName, now);
+        if (track.Line != null && now > track.Since) {
+            WriteLines();
+        }
+
+        // One that searches goes round some states up to thousands of times within a frame, each of which is on its
+        // line once
+        var step = (track.State, state.Name, fsm.LastTransition?.EventName);
+        if (track.Line == null) {
+            Begin(track, $": '{track.State}' {now - track.Since:F2} s{WayOf(track, at)}{SpeedOf(track)}; then ");
+        } else if (track.InLine.Contains(step)) {
+            track.More++;
+        } else {
+            track.Line.Append(MoreOf(track)).Append(DoneBy(track, at)).Append(" > ");
+        }
+
+        if (track.InLine.Add(step)) {
+            track.Line!.Append($"'{state.Name}'{CauseOf(fsm, state)}{mark}");
+        }
+
+        track.Steps++;
+        var round = IsRound?.Invoke(fsm, state) == true;
+        if (!round) {
+            track.Round.Clear();
+        }
+
+        track.Repeats &= round && !track.Round.Add(step);
+        Start(track, state.Name, now);
+    }
+
+    /// <summary>
+    /// How many steps that are on its line already a state machine took again after the last one written, for the log,
+    /// and the state that they took it to, if any; from there on they are counted anew.
+    /// </summary>
+    private static string MoreOf(Track track) {
+        var more = track.More > 0 ? $" > {track.More} more of these, to '{track.State}'" : "";
+        track.More = 0;
+        return more;
+    }
+
+    /// <summary>
+    /// Begins the line of a state machine for this frame, which is written at its end.
+    /// </summary>
+    private static void Begin(Track track, string line) {
+        track.Line = new StringBuilder(line);
+        track.InLine.Clear();
+        track.Steps = 0;
+        track.Repeats = true;
+        Unwritten.Add(track);
+    }
+
+    /// <summary>
+    /// Writes the lines of the state machines that went on in this frame, in the order that they did.
+    /// </summary>
+    private static void WriteLines() {
+        foreach (var track in Unwritten) {
+            var about = About(track);
+            if (track.Repeats && about == track.About) {
+                track.RoundSteps += track.Steps;
+                if (Time.time - track.RoundSince > RoundLineTime) {
+                    WriteRound(track);
+                }
+            } else {
+                WriteRound(track);
+                Write($"[Creatures] '{track.Name}' '{track.Machine}'{track.Line}{MoreOf(track)}{about}");
+                track.About = about;
+            }
+
+            track.Line = null;
+            track.More = 0;
+        }
+
+        Unwritten.Clear();
+    }
+
+    /// <summary>
+    /// Writes how many steps of a round that it goes by itself a state machine took since its last line, if any (see
+    /// <see cref="IsRound"/>), and begins to count anew.
+    /// </summary>
+    private static void WriteRound(Track track) {
+        if (track.RoundSteps > 0) {
+            Write(
+                $"[Creatures] '{track.Name}' '{track.Machine}' went on round by itself for " +
+                $"{Time.time - track.RoundSince:F1} s, {track.RoundSteps} steps, x {track.RoundMin.x:F1}.." +
+                $"{track.RoundMax.x:F1}, y {track.RoundMin.y:F1}..{track.RoundMax.y:F1}; now in '{track.State}' for " +
+                $"{Time.time - track.Since:F2} s, from {Shown(track.From)}"
+            );
+        }
+
+        track.RoundSteps = 0;
+        track.RoundSince = Time.time;
+        track.RoundMin = track.Min;
+        track.RoundMax = track.Max;
+    }
+
+    /// <summary>
+    /// A place or a speed, for the log.
+    /// </summary>
+    private static string Shown(Vector2 value) {
+        return $"({value.x:F1}, {value.y:F1})";
+    }
+
+    /// <summary>
+    /// Where a state machine was as it came into its state and as it leaves it, for the log, and how far beyond both it
+    /// went meanwhile, if it did.
+    /// </summary>
+    private static string WayOf(Track track, Vector2 at) {
+        var beyond = Beyond("x", track.Min.x, track.Max.x, track.From.x, at.x) +
+                     Beyond("y", track.Min.y, track.Max.y, track.From.y, at.y);
+        return beyond == "" && Shown(track.From) == Shown(at)
+            ? $" at {Shown(at)}"
+            : $", {Shown(track.From)} to {Shown(at)}{beyond}";
+    }
+
+    /// <summary>
+    /// How far something went one way, for the log, if that was beyond where it began and where it ended.
+    /// </summary>
+    private static string Beyond(string way, float least, float most, float from, float to) {
+        var went = $"{least:F1}..{most:F1}";
+        return went == $"{Mathf.Min(from, to):F1}..{Mathf.Max(from, to):F1}" ? "" : $", {way} {went}";
     }
 
     /// <summary>
     /// How fast the body of a state machine went as it came into its state and as it leaves it, for the log, if it has
-    /// a body that physics moves (the user, 12-05: how fast a drifting lily pad went as it set off, which decided where
-    /// it turned, was not logged).
+    /// a body that physics moves, and it moved (the user, 12-05: how fast a drifting lily pad went as it set off, which
+    /// decided where it turned, was not logged).
     /// </summary>
     private static string SpeedOf(Track track) {
         if (track.Rigidbody == null) {
             return "";
         }
 
-        var speed = track.Rigidbody.linearVelocity;
-        return $", speed ({track.FromSpeed.x:F1}, {track.FromSpeed.y:F1}) to ({speed.x:F1}, {speed.y:F1})";
+        var (from, to) = (Shown(track.FromSpeed), Shown(track.Rigidbody.linearVelocity));
+        return from != to ? $", speed {from} to {to}" : from != Shown(Vector2.zero) ? $", speed {from}" : "";
+    }
+
+    /// <summary>
+    /// Where a state that a state machine went through within a frame put it, and how fast it set it going, for the
+    /// log, if it did.
+    /// </summary>
+    private static string DoneBy(Track track, Vector2 at) {
+        var put = Shown(track.From) != Shown(at) ? $" at {Shown(at)}" : "";
+        var going = track.Rigidbody != null ? Shown(track.Rigidbody.linearVelocity) : "";
+        return put + (going != "" && going != Shown(track.FromSpeed) ? $" going {going}" : "");
     }
 
     /// <summary>
@@ -221,20 +389,22 @@ internal static class CreatureMoves {
     }
 
     /// <summary>
-    /// Takes a place of a creature into how far it went each way in its state.
+    /// Takes a place of a creature into how far it went each way in its state, and since the last line of its round.
     /// </summary>
     private static void Grow(Track track, Vector2 at) {
         track.Min = Vector2.Min(track.Min, at);
         track.Max = Vector2.Max(track.Max, at);
+        track.RoundMin = Vector2.Min(track.RoundMin, at);
+        track.RoundMax = Vector2.Max(track.RoundMax, at);
     }
 
     /// <summary>
-    /// What took a state machine into a state, for the log: the event, and what sent it if another state machine did,
-    /// and a blow that it came at.
+    /// What took a state machine into a state, for the log: the event, unless the state before was done, what sent it
+    /// if another state machine did, and a blow that it came at.
     /// </summary>
     private static string CauseOf(HutongGames.PlayMaker.Fsm fsm, FsmState state) {
         var way = fsm.LastTransition is { } last && last.ToState == state.Name
-            ? $" by '{last.EventName}'"
+            ? last.EventName == FsmEvent.Finished.Name ? "" : $" by '{last.EventName}'"
             : " set straight there";
         var teller = HutongGames.PlayMaker.Fsm.EventData?.SentByFsm;
         var told = teller != null && teller != fsm
@@ -255,7 +425,7 @@ internal static class CreatureMoves {
     /// The health of a creature and whom it goes after, for the log.
     /// </summary>
     private static string About(Track track) {
-        var health = track.Health != null ? $", hp {track.Health.hp}" : "";
+        var health = track.Health != null ? $"; hp {track.Health.hp}" : "";
         var target = track.Own != null && GamePatcher.TargetOf(track.Own) is { } player
             ? player == (HeroController.SilentInstance is { } hero ? hero.gameObject : null)
                 ? ", after the local player"
@@ -274,6 +444,7 @@ internal static class CreatureMoves {
 
         _watching = true;
         MonoBehaviourUtil.Instance.OnUpdateEvent += OnUpdate;
+        MonoBehaviourUtil.Instance.OnLateUpdateEvent += WriteLines;
     }
 
     /// <summary>
@@ -364,5 +535,50 @@ internal static class CreatureMoves {
         /// How fast its body went as it came into the state (see <see cref="Rigidbody"/>).
         /// </summary>
         public Vector2 FromSpeed;
+
+        /// <summary>
+        /// What its line of this frame says so far, or null while it took no step in it, and how many steps it has.
+        /// </summary>
+        public StringBuilder? Line;
+
+        /// <inheritdoc cref="Line"/>
+        public int Steps;
+
+        /// <summary>
+        /// The steps that are on that line, each by the state it left, the one it went to and the event, and how many
+        /// of them it took again since the last one written.
+        /// </summary>
+        public readonly HashSet<(string From, string To, string? Way)> InLine = [];
+
+        /// <inheritdoc cref="InLine"/>
+        public int More;
+
+        /// <summary>
+        /// Whether all steps of that line are of the round that it goes by itself, and it took them before in it.
+        /// </summary>
+        public bool Repeats;
+
+        /// <summary>
+        /// The creature's health and whom it went after, as its last line had them (see <see cref="About"/>).
+        /// </summary>
+        public string About = "";
+
+        /// <summary>
+        /// The steps that it took of the round that it goes by itself, since its last step of anything else (see
+        /// <see cref="IsRound"/>).
+        /// </summary>
+        public readonly HashSet<(string From, string To, string? Way)> Round = [];
+
+        /// <summary>
+        /// How many of them were counted rather than written since its last line, since when, by Time.time, and how far
+        /// it went each way since.
+        /// </summary>
+        public int RoundSteps;
+
+        /// <inheritdoc cref="RoundSteps"/>
+        public float RoundSince;
+
+        /// <inheritdoc cref="RoundSteps"/>
+        public Vector2 RoundMin, RoundMax;
     }
 }
