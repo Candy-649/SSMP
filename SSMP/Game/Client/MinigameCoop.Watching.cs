@@ -138,15 +138,12 @@ internal partial class MinigameCoop {
     private int _room = -1;
 
     /// <summary>
-    /// Takes whether a member watches the round that the local player plays.
+    /// Takes whether a member watches the round that the local player plays, from whoever says it, as which game they
+    /// play is (see <see cref="OnMemberGame"/>).
     /// </summary>
     /// <param name="player">The player who sent it.</param>
     /// <param name="update">The update.</param>
     public void OnMemberWatch(ClientPlayerData player, CoopSaveUpdate update) {
-        if (!IsMember(player.Id)) {
-            return;
-        }
-
         if (update.Part != 0) {
             _watchers[player.Id] = update.ObjectPath;
 
@@ -513,7 +510,8 @@ internal partial class MinigameCoop {
             return;
         }
 
-        if (InputHandler.Instance is { } input && global::GameManager.instance is { isPaused: false }) {
+        if (InputHandler.Instance is { } input && global::GameManager.instance is { isPaused: false } &&
+            PlayerData.instance is { isInventoryOpen: false }) {
             var actions = input.inputActions;
             if (!_jumpUpSinceWatching) {
                 _jumpUpSinceWatching = !actions.Jump.IsPressed;

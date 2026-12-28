@@ -173,12 +173,12 @@ internal partial class MinigameCoop {
     }
 
     /// <summary>
-    /// Whether a member plays a round out at sea by what they said, whether or not this game has heard yet that they
-    /// are in the room.
+    /// Whether another player plays a round out at sea by what they said: also before this game has heard that they are
+    /// in the room, and while nobody is a member for a moment, as the save of one who joins is checked.
     /// </summary>
     private bool IsAnyoneAtSea() {
         foreach (var pair in _memberGames) {
-            if (pair.Value.Game == SeaGameName && IsMember(pair.Key)) {
+            if (pair.Value.Game == SeaGameName && _playerData.ContainsKey(pair.Key)) {
                 return true;
             }
         }
@@ -206,10 +206,16 @@ internal partial class MinigameCoop {
     }
 
     /// <summary>
-    /// Takes the local player to a room on their way, with their hero let go of for the game to take.
+    /// Takes the local player to a room on their way, with their hero let go of for the game to take. Not while the
+    /// pause menu is open: the game closes it on the way, but goes on taking the hero for paused, who could not move
+    /// behind the door.
     /// </summary>
-    /// <returns>Whether the game started the move, which it does not while it loads another room.</returns>
+    /// <returns>Whether the game started the move, which it does not while it loads another room either.</returns>
     private bool MoveOnTrip(HeroController hero, string room, string door) {
+        if (global::GameManager.instance.IsGamePaused()) {
+            return false;
+        }
+
         _heroHold.LetGo();
         return CoopSave.BeginMove(hero, new global::GameManager.SceneLoadInfo {
             SceneName = room,
