@@ -427,8 +427,12 @@ internal static class OwnThreads {
             return;
         }
 
+        // Its loop has it sing for the strike at its next turn, after the steps of this frame: one that the step into
+        // its song came with sang for nobody till then, left the song again at once and struck late or not at all (both
+        // logs of 12-27, 2 of 8 strikes)
         Logger.Info($"[Own creatures] '{place}' strikes with its third-act attack as in the scene host's game");
         state.SetAttackQueued(true);
+        state.IsInForcedSing = true;
     }
 
     /// <summary>
