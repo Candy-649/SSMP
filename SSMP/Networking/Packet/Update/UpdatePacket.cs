@@ -33,6 +33,12 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
     public NumberingFlags Numbering { get; private set; }
 
     /// <summary>
+    /// How many times the sender of this packet has opened the link anew, from 0 again after a while (see
+    /// <see cref="ReliableNumbering.OnceMore"/>).
+    /// </summary>
+    public byte TimesOpenedAnew { get; private set; }
+
+    /// <summary>
     /// The number of this packet among the packets of its sender that carry reliable data, when
     /// <see cref="Numbering"/> says it is one of them; in a packet without reliable data that went through the
     /// numbering, the number of the last one that its sender sent.
@@ -119,7 +125,7 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
             currentFieldValue *= 2;
         }
 
-        Numbering = (NumberingFlags) packet.ReadByte();
+        (Numbering, TimesOpenedAnew) = ReliableNumbering.ReadFlags(packet.ReadByte());
         ReliableNumber = packet.ReadUShort();
         ReliableAck = packet.ReadUShort();
     }
@@ -386,19 +392,47 @@ internal enum NumberingFlags : byte {
 /// </summary>
 internal static class ReliableNumbering {
     /// <summary>
+    /// How many bits of their byte the <see cref="NumberingFlags"/> take. The rest of it says how many times the sender
+    /// has opened the link anew.
+    /// </summary>
+    private const int FlagBits = 3;
+
+    /// <summary>
     /// Writes the numbering of reliable data into a packet as it is sent, where
     /// <see cref="UpdatePacket{TPacketId}.ReliableHeaderAt"/> says it goes.
     /// </summary>
     /// <param name="raw">The packet as it is sent.</param>
     /// <param name="at">Where the numbering goes in it.</param>
     /// <param name="flags">What the numbering says.</param>
+    /// <param name="timesOpenedAnew">How many times this side has opened the link anew (see
+    /// <see cref="OnceMore"/>).</param>
     /// <param name="number">The number of the packet among those with reliable data.</param>
     /// <param name="ack">The number of the last packet with reliable data taken in from the other side.</param>
-    public static void Stamp(byte[] raw, int at, NumberingFlags flags, ushort number, ushort ack) {
-        raw[at] = (byte) flags;
+    public static void Stamp(
+        byte[] raw,
+        int at,
+        NumberingFlags flags,
+        byte timesOpenedAnew,
+        ushort number,
+        ushort ack
+    ) {
+        raw[at] = (byte) ((int) flags | timesOpenedAnew << FlagBits);
         raw[at + 1] = (byte) number;
         raw[at + 2] = (byte) (number >> 8);
         raw[at + 3] = (byte) ack;
         raw[at + 4] = (byte) (ack >> 8);
     }
+
+    /// <summary>
+    /// Reads what <see cref="Stamp"/> wrote into the byte of the flags.
+    /// </summary>
+    public static (NumberingFlags Flags, byte TimesOpenedAnew) ReadFlags(byte read) =>
+        ((NumberingFlags) (read & ((1 << FlagBits) - 1)), (byte) (read >> FlagBits));
+
+    /// <summary>
+    /// How many times a side has opened the link anew once it has done so once more, from 0 again after the most that
+    /// is left for it beside the flags: 31, of which a minute with nothing coming, after which the connection ends, sees
+    /// 7.
+    /// </summary>
+    public static byte OnceMore(byte timesOpenedAnew) => (byte) ((timesOpenedAnew + 1) & (byte.MaxValue >> FlagBits));
 }

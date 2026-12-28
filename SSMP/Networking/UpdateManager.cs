@@ -390,6 +390,12 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     private bool _sendAgainOnNextAck;
 
     /// <summary>
+    /// How many times this side has opened the link anew, which every packet says, and the other side as its last packet
+    /// said (see <see cref="ReliableNumbering.OnceMore"/>).
+    /// </summary>
+    private byte _timesOpenedAnew, _otherTimesOpenedAnew;
+
+    /// <summary>
     /// Why the packets that the other side has not taken in are sent again before the next packet, whenever they were
     /// last sent again, or null if they are not.
     /// </summary>
@@ -1091,7 +1097,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
                     flags |= NumberingFlags.Numbered;
                 }
 
-                ReliableNumbering.Stamp(raw, headerAt, flags, number, ack);
+                ReliableNumbering.Stamp(raw, headerAt, flags, _timesOpenedAnew, number, ack);
                 if (reliable) {
                     KeepToSendAgain(kept = new KeptReliable(number, raw, headerAt));
                 }
@@ -1185,18 +1191,19 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
     /// <summary>
     /// Sends the packets with reliable data that the other side has not taken in again, in the order of their numbers:
-    /// all of them once the link was opened anew, which loses what was on its way over it; the ones that the transport
-    /// did not take before (see <see cref="KeptReliable.Taken"/>); and when the other side asks for them, the ones that
-    /// went long enough ago to be lost rather than on their way (see <see cref="KeptReliable.DueAgain"/>), but not
-    /// while the transport takes no more, as what it took before still waits in it then. They go as they went the first
-    /// time, saying what this side took in now, as many in one message as the transport carries: each message waits for
-    /// the lock of Steam's networking, which is slow while a link is being made. Once the transport does not take one,
-    /// the rest wait for the next send.
+    /// all of them once either side opened the link anew, which loses what was on its way over it; the ones that the
+    /// transport did not take before (see <see cref="KeptReliable.Taken"/>); and when the other side asks for them, the
+    /// ones that went long enough ago to be lost rather than on their way (see <see cref="KeptReliable.DueAgain"/>), but
+    /// not while the transport takes no more, as what it took before still waits in it then. They go as they went the
+    /// first time, saying what this side took in now, as many in one message as the transport carries: each message
+    /// waits for the lock of Steam's networking, which is slow while a link is being made. Once the transport does not
+    /// take one, the rest wait for the next send.
     /// </summary>
     private void SendAgainIfDue() {
         List<KeptReliable>? again = null;
         string why;
         NumberingFlags flags;
+        byte timesOpenedAnew;
         ushort ack;
         lock (_reliableLock) {
             if (_sendAgainNow == null && !_sendAgainAsked && !_someNotTaken) {
@@ -1212,6 +1219,10 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
             var now = DateTime.UtcNow;
             foreach (var kept in _keptToSendAgain) {
+                if (all) {
+                    kept.StartOver();
+                }
+
                 if (all || !kept.Taken || asked && kept.DueAgain(now)) {
                     (again ??= []).Add(kept);
                 }
@@ -1222,13 +1233,14 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             }
 
             flags = WhatWasTakenIn(out ack) | NumberingFlags.Numbered;
+            timesOpenedAnew = _timesOpenedAnew;
         }
 
         var went = 0;
         var bytes = 0;
         var messages = 0;
         foreach (var kept in again) {
-            ReliableNumbering.Stamp(kept.Raw, kept.HeaderAt, flags, kept.Number, ack);
+            ReliableNumbering.Stamp(kept.Raw, kept.HeaderAt, flags, timesOpenedAnew, kept.Number, ack);
         }
 
         foreach (var together in InMessages(again)) {
@@ -1360,9 +1372,17 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
             if ((flags & NumberingFlags.TookIn) != 0) {
                 LetGoOfTakenIn(packet.ReliableAck);
-                if (_sendAgainOnNextAck) {
+
+                // Whichever side opened the link anew, what went over it before is lost, however short a while ago it
+                // went. Sent again only as the other side asked for it and it was due, 142 of 225 packets came up to
+                // 13.9 s after a stall of 12.3 s was over, and all that was sent after them waited for them (both logs
+                // of 12-27, 00:46:31)
+                var there = packet.TimesOpenedAnew != _otherTimesOpenedAnew;
+                if (_sendAgainOnNextAck || there) {
+                    _sendAgainNow = $"the link was opened anew{(there ? " from there" : "")}, which loses what was on " +
+                                    "its way over it";
                     _sendAgainOnNextAck = false;
-                    _sendAgainNow = "the link was opened anew, which loses what was on its way over it";
+                    _otherTimesOpenedAnew = packet.TimesOpenedAnew;
                 }
             }
 
@@ -1412,9 +1432,9 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
     /// <summary>
     /// Notes since when this side has taken in less than the other side said it sent, which it asks for again after
-    /// <see cref="AskWhenBehindFor"/> (see <see cref="WhatWasTakenIn"/>): what a link opened anew lost on its way
-    /// here, which nothing else shows when nothing with reliable data comes after it, like the death of a player who
-    /// lies still in a cocoon.
+    /// <see cref="AskWhenBehindFor"/> (see <see cref="WhatWasTakenIn"/>): what a link that the transport made anew by
+    /// itself lost on its way here, which nothing else shows when nothing with reliable data comes after it, like the
+    /// death of a player who lies still in a cocoon.
     /// </summary>
     private void WatchBehind() {
         var behind = (ushort) (_otherSentUpTo - _lastReliableTaken);
@@ -1544,8 +1564,8 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// <summary>
     /// What follows opening the link anew, which loses what was on its way over the old one both ways: what this side
     /// sent with reliable data and the other side has not taken in goes again once the next packet that arrives says
-    /// what the other side took in. What the other side sent is asked for once this side hears how far it went (see
-    /// <see cref="WatchBehind"/>).
+    /// what the other side took in, and so does what the other side sent once a packet from here says that this side
+    /// opened the link anew (see <see cref="TakeInOrder{TIncoming,TOtherPacketId}"/>).
     /// </summary>
     private void SendAgainAfterRenewal() {
         if (!NumbersReliable) {
@@ -1554,6 +1574,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
         lock (_reliableLock) {
             _sendAgainOnNextAck = true;
+            _timesOpenedAnew = ReliableNumbering.OnceMore(_timesOpenedAnew);
         }
     }
 
@@ -1623,6 +1644,12 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
                 _timesSent++;
             }
         }
+
+        /// <summary>
+        /// Forgets how often it went, which tells nothing of a link opened anew: of how much gets through that, nothing
+        /// is known yet (see <see cref="SendAgainAfter"/>).
+        /// </summary>
+        public void StartOver() => _timesSent = 0;
     }
 
     /// <summary>
@@ -1801,6 +1828,8 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             _keptFullTold = false;
             _sendAgainAsked = false;
             _sendAgainOnNextAck = false;
+            _timesOpenedAnew = 0;
+            _otherTimesOpenedAnew = 0;
             _sendAgainNow = null;
             _someNotTaken = false;
             _lastReliableTaken = 0;
