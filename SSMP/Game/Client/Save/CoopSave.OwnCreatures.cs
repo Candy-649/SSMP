@@ -4582,9 +4582,6 @@ internal partial class CoopSave {
     private static void CrawlOnFromPut(GameObject creature) {
         if (creature.TryGetComponent<Crawler>(out var crawler) && crawler.IsCrawling) {
             crawler.StopCrawling();
-
-            // A turn that it was in, which the game counts as over only once it is through
-            crawler.IsTurning = false;
             crawler.StartCrawling(scheduleTurn: false);
         }
     }

@@ -249,7 +249,10 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Guards <see cref="Crawler.StopCrawling"/> against null-reference failures during destruction or disable.
+    /// Guards <see cref="Crawler.StopCrawling"/> against null-reference failures during destruction or disable. And has
+    /// a turn that it was in be over with it, which the game counts as over only once it is through: a blade spider
+    /// that saw a player in the middle of its turn was taken to turn on and on in the game that followed it, which put
+    /// it nowhere at its steps from then on, and had it up to 2.0 away (both logs of 12-27, 22:21:43 to 22:21:48).
     /// </summary>
     /// <param name="orig">The original <see cref="Crawler.StopCrawling"/> method.</param>
     /// <param name="self">The crawler instance.</param>
@@ -259,6 +262,8 @@ internal partial class GamePatcher {
         } catch (NullReferenceException) {
             Logger.Debug("Safely caught NullReferenceException in Crawler.StopCrawling");
         }
+
+        self.IsTurning = false;
     }
 
     /// <summary>
