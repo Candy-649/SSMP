@@ -121,6 +121,11 @@ internal sealed class MinigameMirror {
     /// </summary>
     private const int LongestName = 60;
 
+    /// <summary>
+    /// The layer of what is drawn over the room, like a counter, whose picture would lack its number, which is a text.
+    /// </summary>
+    private const int OverTheRoomLayer = (int) GlobalEnums.PhysLayers.UI;
+
     #region Sending
 
     /// <summary>
@@ -144,7 +149,8 @@ internal sealed class MinigameMirror {
     private readonly List<Drawn> _sendParts = [];
 
     /// <summary>
-    /// The things that the place threw out while it was sent.
+    /// The things that the place threw out in the round that the local player plays, whether or not anyone watched yet:
+    /// one who begins to watch sees those that are out, too.
     /// </summary>
     private readonly List<Drawn> _thrown = [];
 
@@ -256,10 +262,16 @@ internal sealed class MinigameMirror {
     public void StopSending() {
         _sendPlace = -1;
         _sendParts.Clear();
-        _thrown.Clear();
         _sheetNumbers.Clear();
         _sheetNames.Clear();
         _sheetNumberOf.Clear();
+    }
+
+    /// <summary>
+    /// Forgets the things that the place threw out, whose round is over.
+    /// </summary>
+    public void ForgetThrown() {
+        _thrown.Clear();
     }
 
     /// <summary>
@@ -275,10 +287,6 @@ internal sealed class MinigameMirror {
     /// </summary>
     /// <param name="thing">The thing.</param>
     public void AddThrown(GameObject thing) {
-        if (!IsSending || thing == null) {
-            return;
-        }
-
         foreach (var known in _thrown) {
             if (known.Object == thing) {
                 // The same thing thrown again is a new thing for the watching game, which may still show the last one
@@ -289,8 +297,12 @@ internal sealed class MinigameMirror {
             }
         }
 
+        // While nobody watches, those that were put away stay on the list
         if (_thrown.Count >= MostThrown) {
-            return;
+            _thrown.RemoveAll(each => each.Object == null || !each.Object.activeSelf);
+            if (_thrown.Count >= MostThrown) {
+                return;
+            }
         }
 
         var drawn = Describe(thing);
@@ -322,7 +334,7 @@ internal sealed class MinigameMirror {
             _sendPlace = place;
             _sendPartCount = parts.Count;
             for (var number = 0; number < parts.Count; number++) {
-                if (parts[number] is { } part && part != null) {
+                if (parts[number] is { } part && part != null && part.layer != OverTheRoomLayer) {
                     var drawn = Describe(part);
                     if (drawn.Renderer != null) {
                         drawn.Number = number;

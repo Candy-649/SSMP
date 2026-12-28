@@ -27,16 +27,17 @@ namespace SSMP.Game.Client;
 /// Each player plays them in their own game (see <see cref="PersonalPlaces"/>): every game runs its own round for its
 /// own player, and the score, the saving and how hard it gets are all as when playing alone. Two of the festival's
 /// games were played with the same fleas, which the scene host's game ran, until the user had every game played this
-/// way (2026-10-22). Each player starts a round as they like, but for the game out at sea, for which they set out
-/// together (CoopSave.SeaGame).
+/// way (2026-10-22). Each player starts a round as they like. They were held until every player had said yes at the
+/// same character, so that a player who had won all there was to win still had to say yes each time that their partner
+/// wanted another round (the user, 12-28).
 ///
 /// While the local player plays a round they see and hear nobody else, and a player who plays a round is seen and heard
 /// by nobody but those who watch them (see <see cref="UpdateHiding"/>): what they play with is in their own game only,
 /// so anyone else would see them jump at nothing. A player who plays none is asked whether to watch (see
 /// <see cref="Offer"/>), and is then shown the round of one of them as its player sees it (see
 /// <see cref="MinigameMirror"/>), going on to another with left and right or when that round ends, until nobody plays
-/// any more or they stop watching with the jump button. The character who runs the game speaks of their own round only
-/// after that.
+/// any more or they stop watching with the jump button. A round out at sea is watched there: they are taken out to it
+/// and back (see <see cref="SeaTrip"/>). The character who runs the game speaks of their own round only after that.
 ///
 /// The games tell each other which game their player plays a round of, and the score of the round, so that each player
 /// knows whom to hide and whom they can watch. The score is sent as a total rather than as single points, so a lost or
@@ -51,14 +52,14 @@ internal partial class MinigameCoop {
 
     /// <summary>
     /// A kind of game that each player plays on their own: the state machine that runs a round of it, the states in
-    /// which nobody plays it, the states in which a round that is decided ends, and the variable in which it counts the
-    /// score of a round, if it has one.
+    /// which nobody plays it, the states in which a round that is decided ends, and what gives the score of a round by
+    /// that state machine, if it counts one.
     /// </summary>
     private sealed record GameKind(
         string FsmName,
         string[] IdleStateNames,
         string[] EndingStateNames,
-        string? ScoreVariableName
+        Func<PlayMakerFSM, Func<int>>? ScoreOf
     );
 
     /// <summary>
@@ -75,7 +76,10 @@ internal partial class MinigameCoop {
             "flea_game_master_control",
             ["Init", "Inactive"],
             ["Take Control", "Manual End", "End Fadeout", "Transition From Game", "Save Max", "Pass Control"],
-            "Score"
+            fsm => {
+                var score = fsm.FsmVariables.FindFsmInt("Score");
+                return () => score.Value;
+            }
         ),
 
         // The contest of throwing pins, whose state machine waits in "Inert" between rounds. A round is decided when
@@ -87,10 +91,19 @@ internal partial class MinigameCoop {
             null
         ),
 
-        // The game out at sea, in a room of its own that the yes takes the player to and a talk right after the round
-        // takes them back from. The players set out for it together and every round is as long as the others', so it
-        // counts as played for as long as the player is in that room, and nobody is left to watch another's
-        new("Game Control", ["Pause"], [], null)
+        // The game out at sea, in a room of its own that the yes takes the player to and a talk after the round takes
+        // them back from. A round lasts from when they come into that room until its time is up, or until they play the
+        // needolin, which breaks it off. In "Pause" the room is there for one who came to watch
+        new(
+            "Game Control",
+            ["Pause"],
+            [
+                "End Game", "Game End", "Wait For Range", "Take Control Dlg", "End Dialogue", "Needolin",
+                "Needolin Cancel", "Award Journal Entries?", "Add Journal Entries", "Journal Msg Delay", "End",
+                "Fade Out", "Reset Tools"
+            ],
+            _ => () => PlayerData.instance.BoatbugGameScore
+        )
     ];
 
     /// <summary>
@@ -101,7 +114,10 @@ internal partial class MinigameCoop {
     /// </summary>
     private static readonly (string Name, string FsmName, (string StateName, int Action)[] Words)[] Characters = [
         ("Flea Games Host NPC", "Control", [("Completed", 0)]),
-        ("Lady Bug Large", "Convo", [("Win Level Check", 0), ("Challenge Failed", 0), ("Disqualified 2", 2)])
+        ("Lady Bug Large", "Convo", [("Win Level Check", 0), ("Challenge Failed", 0), ("Disqualified 2", 2)]),
+
+        // Out at sea what runs the game has its character speak
+        (SeaGameName, "Game Control", [("End Dialogue", 0), ("Needolin Cancel", 0)])
     ];
 
     /// <summary>
@@ -261,9 +277,9 @@ internal partial class MinigameCoop {
         public required string Name { get; init; }
 
         /// <summary>
-        /// The variable in which it counts the score of a round, if it has one.
+        /// Gives the score of the round, if it counts one.
         /// </summary>
-        public FsmInt? Score { get; init; }
+        public Func<int>? Score { get; init; }
 
         /// <summary>
         /// Whether a round of it is played and not yet decided. One whose state machine has not started, as in a room
@@ -349,6 +365,9 @@ internal partial class MinigameCoop {
         _localGame = null;
         _offer = Offer.Open;
         _room = -1;
+
+        // Every way out of a session leads to the menu, also from out at sea
+        _trip = null;
     }
 
     /// <summary>
@@ -388,7 +407,7 @@ internal partial class MinigameCoop {
         }
 
         var game = local?.Name;
-        var score = local?.Score?.Value ?? 0;
+        var score = local?.Score?.Invoke() ?? 0;
         if (game != _sentGame || score != _sentScore) {
             _sentGame = game;
             _sentScore = score;
@@ -480,6 +499,7 @@ internal partial class MinigameCoop {
 
         _gamesStale = false;
         _characters.Clear();
+        _seaCharacter = null;
         var games = new List<Game>();
         foreach (var fsm in RoomParts.All<PlayMakerFSM>()) {
             if (fsm.Fsm == null) {
@@ -487,6 +507,10 @@ internal partial class MinigameCoop {
             }
 
             NoteCharacter(fsm);
+            if (fsm.gameObject.name == SeaCharacterName) {
+                _seaCharacter = fsm.gameObject;
+            }
+
             foreach (var kind in GameKinds) {
                 if (fsm.Fsm.Name != kind.FsmName) {
                     continue;
@@ -496,7 +520,7 @@ internal partial class MinigameCoop {
                     Fsm = fsm,
                     Kind = kind,
                     Name = fsm.gameObject.name,
-                    Score = kind.ScoreVariableName is { } score ? fsm.FsmVariables.FindFsmInt(score) : null
+                    Score = kind.ScoreOf?.Invoke(fsm)
                 });
             }
         }
@@ -527,10 +551,14 @@ internal partial class MinigameCoop {
     }
 
     /// <summary>
-    /// Callback for a room having loaded, after which the games are looked up again.
+    /// Callback for a room having loaded, after which the games are looked up again. The door that a player who is
+    /// taken out to sea or back comes in by is made ready for them, before they do.
     /// </summary>
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode) {
         _gamesStale = true;
+        if (_trip is { } trip) {
+            PrepareDoor(trip, scene);
+        }
     }
 
     /// <summary>
@@ -611,8 +639,13 @@ internal partial class MinigameCoop {
                 StopWatching("no other member is left", tell: false);
                 _localGame = null;
                 _mirror.StopSending();
+                _mirror.ForgetThrown();
                 _watchers.Clear();
                 ShowEverything();
+            }
+
+            if (_trip is { } trip) {
+                UpdateTrip(hero, trip);
             }
 
             return;
@@ -683,14 +716,18 @@ internal partial class MinigameCoop {
     /// <param name="orig">The original method.</param>
     /// <param name="self">The score board.</param>
     private void OnScoreBoardEnable(Action<ScoreBoardUI> orig, ScoreBoardUI self) {
-        foreach (var own in self.GetComponentsInChildren<ScoreBoardUIBadgeHero>(true)) {
-            foreach (var memberId in _getMembers()) {
-                var row = own.transform.parent.GetComponentsInChildren<MemberScoreBadge>(true)
-                    .FirstOrDefault(badge => badge.MemberId == memberId) ?? AddMemberRow(own, memberId);
-                if (_playerData.TryGetValue(memberId, out var player)) {
-                    row.NameText.text = player.Username;
+        try {
+            foreach (var own in self.GetComponentsInChildren<ScoreBoardUIBadgeHero>(true)) {
+                foreach (var memberId in _getMembers()) {
+                    var row = own.transform.parent.GetComponentsInChildren<MemberScoreBadge>(true)
+                        .FirstOrDefault(badge => badge.MemberId == memberId) ?? AddMemberRow(own, memberId);
+                    if (_playerData.TryGetValue(memberId, out var player)) {
+                        row.NameText.text = player.Username;
+                    }
                 }
             }
+        } catch (Exception e) {
+            PartSteps.Tell("give the other players rows on the score board", e);
         }
 
         orig(self);

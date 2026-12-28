@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -25,21 +26,33 @@ namespace SSMP.Game.Client;
 /// </summary>
 internal static class PersonalPlaces {
     /// <summary>
-    /// The places, each as the path of the object that everything in it is under, from an object at the top of a room.
+    /// What stands on the boat that the game out at sea is played on, as the path from an object at the room's top.
     /// </summary>
-    private static readonly string[][] Places = [
+    private static readonly string[] OnSeaBoat = [
+        "Ocean Parent", "Ocean Set Parent", "bay_travel_boat", "scaleable folder", "art", "states", "catching"
+    ];
+
+    /// <summary>
+    /// The places, each as the paths of the objects that all of it is under, from an object at the top of a room.
+    /// </summary>
+    private static readonly string[][][] Places = [
         // The festival's game of landing on fleas from above. Both players went for the same fleas, and one of them was
         // soon left with nothing to land on
-        ["Caravan_States", "Flea Festival", "Flea Game - Bouncing"],
+        [["Caravan_States", "Flea Festival", "Flea Game - Bouncing"]],
 
         // The festival's games of keeping fleas up and of dodging them. Played with the same fleas, whose game the
         // scene host ran, until each player got a round of their own (2026-10-22, the user)
-        ["Caravan_States", "Flea Festival", "Flea Game - Juggling"],
-        ["Caravan_States", "Flea Festival", "Flea Game - Dodging"],
+        [["Caravan_States", "Flea Festival", "Flea Game - Juggling"]],
+        [["Caravan_States", "Flea Festival", "Flea Game - Dodging"]],
 
         // The contest of throwing pins at small targets, which each player enters, pays for and wins on their own. A hit
         // of one player on a target was sent to the other game, where it scored for whoever was playing there
-        ["Black Thread States", "Normal World", "Pin Gallery States", "Here"]
+        [["Black Thread States", "Normal World", "Pin Gallery States", "Here"]],
+
+        // The game out at sea, whose room is each player's own as a whole (see Rooms): what runs it, and what of the
+        // boat a round changes, the nets that fill and the character. A player who watches sees those of the one who
+        // plays, on their own boat
+        [["Catching Game Control"], [.. OnSeaBoat, "nets"], [.. OnSeaBoat, "Bay Boatbug Boat"]]
     ];
 
     /// <summary>
@@ -133,11 +146,24 @@ internal static class PersonalPlaces {
     private static readonly HashSet<int> InThing = [];
 
     /// <summary>
-    /// The parts of the places in the loaded rooms, by the handle of the room, with one list for each of
-    /// <see cref="Places"/>, empty for a place that the room does not have: the place itself first, then everything
-    /// under it, in the order they were taken down.
+    /// One of <see cref="Places"/> in a loaded room, with nothing in it if the room does not have it.
     /// </summary>
-    private static readonly Dictionary<int, List<GameObject>[]> PlaceParts = [];
+    private sealed class LoadedPlace {
+        /// <summary>
+        /// What everything in it is under.
+        /// </summary>
+        public readonly List<Transform> Roots = [];
+
+        /// <summary>
+        /// Its parts, in the order they were taken down: each root and then everything under it.
+        /// </summary>
+        public readonly List<GameObject> Parts = [];
+    }
+
+    /// <summary>
+    /// The places in the loaded rooms, by the handle of the room, one for each of <see cref="Places"/>.
+    /// </summary>
+    private static readonly Dictionary<int, LoadedPlace[]> LoadedPlaces = [];
 
     /// <summary>
     /// The objects of the room being looked through.
@@ -217,9 +243,13 @@ internal static class PersonalPlaces {
     /// room itself, or kept in none while the local player is in such a room.
     /// </summary>
     private static bool IsInOwnRoom(Scene scene) {
-        return LoadedRooms.Contains(scene.handle) ||
-               scene.name == KeptSceneName && LoadedRooms.Contains(SceneManager.GetActiveScene().handle);
+        return LoadedRooms.Contains(scene.handle) || scene.name == KeptSceneName && IsHeroInOwnRoom();
     }
+
+    /// <summary>
+    /// Whether the local player is in a room that each player has to themselves (see <see cref="Rooms"/>).
+    /// </summary>
+    public static bool IsHeroInOwnRoom() => LoadedRooms.Contains(SceneManager.GetActiveScene().handle);
 
     /// <summary>
     /// Whether an object is in one of the things that each player has to themselves (see <see cref="Things"/>), the
@@ -263,15 +293,16 @@ internal static class PersonalPlaces {
         place = -1;
         var scene = gameObject.scene;
         LookThrough(scene);
-        if (!PlaceParts.TryGetValue(scene.handle, out var places)) {
+        if (!LoadedPlaces.TryGetValue(scene.handle, out var places)) {
             return false;
         }
 
         for (var index = 0; index < places.Length; index++) {
-            if (places[index].Count > 0 && places[index][0] is { } root && root != null &&
-                gameObject.transform.IsChildOf(root.transform)) {
-                place = index;
-                return true;
+            foreach (var root in places[index].Roots) {
+                if (root != null && gameObject.transform.IsChildOf(root)) {
+                    place = index;
+                    return true;
+                }
             }
         }
 
@@ -279,17 +310,17 @@ internal static class PersonalPlaces {
     }
 
     /// <summary>
-    /// Gets the parts of a place in a loaded room, by the number each part has in every game: the place itself first,
-    /// then everything under it. A part that is gone since is null in it.
+    /// Gets the parts of a place in a loaded room, by the number each part has in every game (see
+    /// <see cref="LoadedPlace.Parts"/>). A part that is gone since is null in it.
     /// </summary>
     /// <param name="scene">The room.</param>
     /// <param name="place">The number of the place (see <see cref="TryFindPlace"/>).</param>
     /// <returns>The parts, or null if the room has no such place.</returns>
     public static IReadOnlyList<GameObject>? GetParts(Scene scene, int place) {
         LookThrough(scene);
-        return PlaceParts.TryGetValue(scene.handle, out var places) && place >= 0 && place < places.Length &&
-               places[place].Count > 0
-            ? places[place]
+        return LoadedPlaces.TryGetValue(scene.handle, out var places) && place >= 0 && place < places.Length &&
+               places[place].Parts.Count > 0
+            ? places[place].Parts
             : null;
     }
 
@@ -338,31 +369,27 @@ internal static class PersonalPlaces {
             LoadedRooms.Add(scene.handle);
         }
 
-        List<GameObject>[]? places = null;
+        LoadedPlace[]? places = null;
         foreach (var top in scene.GetRootGameObjects()) {
             for (var index = 0; index < Places.Length; index++) {
-                var path = Places[index];
-                if (top.name != path[0]) {
-                    continue;
-                }
-
-                var place = top.transform;
-                for (var step = 1; step < path.Length && place != null; step++) {
-                    place = place.Find(path[step]);
-                }
-
-                if (place == null) {
-                    continue;
-                }
-
-                if (places == null) {
-                    places = new List<GameObject>[Places.Length];
-                    for (var other = 0; other < places.Length; other++) {
-                        places[other] = [];
+                foreach (var path in Places[index]) {
+                    if (top.name != path[0]) {
+                        continue;
                     }
-                }
 
-                TakeDown(place, takenDown, places[index], false);
+                    var root = top.transform;
+                    for (var step = 1; step < path.Length && root != null; step++) {
+                        root = root.Find(path[step]);
+                    }
+
+                    if (root == null) {
+                        continue;
+                    }
+
+                    places ??= Places.Select(_ => new LoadedPlace()).ToArray();
+                    places[index].Roots.Add(root);
+                    TakeDown(root, takenDown, places[index].Parts, false);
+                }
             }
 
             top.GetComponentsInChildren(true, Parts);
@@ -384,7 +411,7 @@ internal static class PersonalPlaces {
 
         Parts.Clear();
         if (places != null) {
-            PlaceParts[scene.handle] = places;
+            LoadedPlaces[scene.handle] = places;
         }
     }
 
@@ -430,7 +457,7 @@ internal static class PersonalPlaces {
     /// </summary>
     private static void Forget(Scene scene) {
         LoadedRooms.Remove(scene.handle);
-        PlaceParts.Remove(scene.handle);
+        LoadedPlaces.Remove(scene.handle);
         StruckThings.Remove(scene.handle);
         if (!LookedThrough.TryGetValue(scene.handle, out var takenDown)) {
             return;

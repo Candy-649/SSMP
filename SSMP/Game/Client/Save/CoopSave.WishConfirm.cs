@@ -577,15 +577,13 @@ internal partial class CoopSave {
         var what = "";
         var ask = IsRacePrompt(prompt, box)
             ? CreateRaceConfirm(prompt, ref what)
-            : IsSeaGamePrompt(prompt, box)
-                ? CreateSeaGameConfirm(prompt, ref what)
-                : IsAidPrompt(prompt, box)
-                    ? CreateAidConfirm(prompt, ref what)
-                    : IsOfferPrompt(prompt, box)
-                        ? CreateOfferConfirm(prompt, ref what)
-                        : IsWishPrompt(prompt, box)
-                            ? GetWishConfirmAsk(prompt, ref what)
-                            : GetBoxItemConfirm(box, prompt, ref what);
+            : IsAidPrompt(prompt, box)
+                ? CreateAidConfirm(prompt, ref what)
+                : IsOfferPrompt(prompt, box)
+                    ? CreateOfferConfirm(prompt, ref what)
+                    : IsWishPrompt(prompt, box)
+                        ? GetWishConfirmAsk(prompt, ref what)
+                        : GetBoxItemConfirm(box, prompt, ref what);
 
         return GetAskWish(ask) is { } wish && wish.Kind == waiting.Kind && wish.Wish == waiting.Wish;
     }
@@ -773,8 +771,8 @@ internal partial class CoopSave {
 
         var kind = ask.Records[0];
 
-        return kind is WishConfirmAccept or WishConfirmTurnIn or WishConfirmRace or WishConfirmSeaGame
-                   or WishConfirmAid or WishConfirmOffer or WishConfirmItem or WishConfirmDeliveryEnd
+        return kind is WishConfirmAccept or WishConfirmTurnIn or WishConfirmRace or WishConfirmAid
+                   or WishConfirmOffer or WishConfirmItem or WishConfirmDeliveryEnd
             ? (kind, ask.WishNames[0])
             : null;
     }
@@ -828,11 +826,6 @@ internal partial class CoopSave {
         // the two players is shown, what they agree on is starting a race against the same racer.
         if (action != null && IsRacePrompt(action, box)) {
             return CreateRaceConfirm(action, ref what);
-        }
-
-        // Nor does one player set out alone for the game out at sea
-        if (action != null && IsSeaGamePrompt(action, box)) {
-            return CreateSeaGameConfirm(action, ref what);
         }
 
         // Nor is a character asked to help in a fight that both of them fight

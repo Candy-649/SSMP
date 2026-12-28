@@ -4,9 +4,10 @@ namespace SSMP.Game.Client;
 
 /// <summary>
 /// Who is hidden while a round is played. The local player sees and hears nobody else while they play a round, and a
-/// player who plays a round is seen and heard by nobody but those who watch them (see <see cref="HiddenPlayers"/>). A
-/// player who watches sees neither their own hero nor their own game's parts of the watched place, which the picture of
-/// the round shows in their stead (see <see cref="MinigameMirror"/>).
+/// player who plays a round is seen and heard by nobody but those who watch them (see <see cref="HiddenPlayers"/>). In
+/// a room that each player has to themselves, like the one out at sea, nobody else is seen or heard at any time but a
+/// player who is watched. A player who watches sees neither their own hero nor their own game's parts of the watched
+/// place, which the picture of the round shows in their stead (see <see cref="MinigameMirror"/>).
 /// </summary>
 internal partial class MinigameCoop {
     /// <summary>
@@ -26,20 +27,24 @@ internal partial class MinigameCoop {
         _othersHidden.Gather();
         _ownHidden.Gather();
 
-        var playing = local != null;
+        var inOwnRoom = PersonalPlaces.IsHeroInOwnRoom();
+        var alone = local != null || inOwnRoom && _watchedId == null;
         foreach (var player in _playerData.Values) {
             var inRound = _memberGames.TryGetValue(player.Id, out var member) && member.Game != null;
-            if (playing || inRound && player.Id != _watchedId) {
+            if (alone || (inOwnRoom || inRound) && player.Id != _watchedId) {
                 _othersHidden.Hide(player);
             }
         }
 
-        if (playing) {
+        if (alone) {
             _othersHidden.HideAttacks();
         }
 
         if (_watchedId != null) {
             _ownHidden.KeepOff(hero.gameObject, true);
+            if (LocalKnight.Body is { } knight) {
+                _ownHidden.KeepOff(knight, true);
+            }
 
             if (_mirror.ViewedParts is { } parts) {
                 for (var index = 0; index < parts.Count; index++) {

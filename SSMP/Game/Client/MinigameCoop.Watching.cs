@@ -23,6 +23,9 @@ namespace SSMP.Game.Client;
 /// watched. Watching ends when nobody plays any more, or when the player presses jump. The line that says whom they
 /// watch is at the bottom of the screen, as the user asked. The game of a player who plays sends the picture only while
 /// somebody watches.
+///
+/// A round out at sea, in a room of its own, is watched there, to which its watcher is taken and back (see
+/// <see cref="SeaTrip"/>).
 /// </summary>
 internal partial class MinigameCoop {
     /// <summary>
@@ -41,8 +44,8 @@ internal partial class MinigameCoop {
     private readonly List<ushort> _goneWatchers = [];
 
     /// <summary>
-    /// The members in the room who play a round that can be watched here, in the order of their IDs, kept to be filled
-    /// again (see <see cref="FindWatchable"/>).
+    /// The members who play a round that the local player can watch from this room, in the order of their IDs, kept to
+    /// be filled again (see <see cref="FindWatchable"/>).
     /// </summary>
     private readonly List<ushort> _watchable = [];
 
@@ -169,7 +172,7 @@ internal partial class MinigameCoop {
     private void OnSpawnEnter(Action<SpawnObjectFromGlobalPool> orig, SpawnObjectFromGlobalPool self) {
         orig(self);
 
-        if (_localGame == null || !_mirror.IsSending) {
+        if (_localGame == null) {
             return;
         }
 
@@ -185,15 +188,18 @@ internal partial class MinigameCoop {
 
     /// <summary>
     /// Sends the picture of the local player's round while members in the room watch it, and forgets the watchers who
-    /// are gone or watch another round.
+    /// are gone or watch another round. One who was taken out to sea can say that they watch before this game has heard
+    /// that they came into the room.
     /// </summary>
     private void UpdateWatchers(Game? local) {
+        var anyHere = false;
         if (_watchers.Count > 0) {
             _goneWatchers.Clear();
             foreach (var pair in _watchers) {
-                if (local == null || pair.Value != local.Name || !_playerData.TryGetValue(pair.Key, out var player) ||
-                    !player.IsInLocalScene) {
+                if (local == null || pair.Value != local.Name || !_playerData.TryGetValue(pair.Key, out var player)) {
                     _goneWatchers.Add(pair.Key);
+                } else {
+                    anyHere |= player.IsInLocalScene;
                 }
             }
 
@@ -202,7 +208,11 @@ internal partial class MinigameCoop {
             }
         }
 
-        if (local == null || _watchers.Count == 0) {
+        if (local == null) {
+            _mirror.ForgetThrown();
+        }
+
+        if (local == null || !anyHere) {
             if (_mirror.IsSending) {
                 _mirror.StopSending();
             }
@@ -230,9 +240,15 @@ internal partial class MinigameCoop {
 
     /// <summary>
     /// Keeps up watching another player's round, or else waits for the answer of the box that asks about it, or else
-    /// asks about it when the time comes.
+    /// asks about it when the time comes. One who is taken out to sea for it watches there (see
+    /// <see cref="UpdateTrip"/>).
     /// </summary>
     private void UpdateWatching(HeroController hero, Game? local) {
+        if (_trip is { } trip) {
+            UpdateTrip(hero, trip);
+            return;
+        }
+
         if (_watchedId is { } watched) {
             KeepWatching(hero, watched);
             return;
@@ -247,15 +263,17 @@ internal partial class MinigameCoop {
     }
 
     /// <summary>
-    /// Fills <see cref="_watchable"/> with the members in the room who play a round of a game that is played in a part
-    /// of this room, in the order of their IDs. One with a room of its own is watched by nobody.
+    /// Fills <see cref="_watchable"/> with the members who play a round in this room, or one out at sea while the
+    /// character who takes players out there is in this room, in the order of their IDs.
     /// </summary>
     private void FindWatchable() {
         _watchable.Clear();
         foreach (var pair in _memberGames) {
-            if (pair.Value.Game is { } game && _playerData.TryGetValue(pair.Key, out var player) &&
-                player.IsInLocalScene && player.PlayerObject != null && IsMember(pair.Key) &&
-                FindGame(game) is { } own && PersonalPlaces.TryFindPlace(own.Fsm.gameObject, out _)) {
+            if (pair.Value.Game is { } game && IsMember(pair.Key) &&
+                _playerData.TryGetValue(pair.Key, out var player) &&
+                (player.IsInLocalScene && player.PlayerObject != null && FindGame(game) is { } own &&
+                 PersonalPlaces.TryFindPlace(own.Fsm.gameObject, out _) ||
+                 game == SeaGameName && _seaCharacter != null && _seaCharacter.activeInHierarchy)) {
                 _watchable.Add(pair.Key);
             }
         }
@@ -285,9 +303,13 @@ internal partial class MinigameCoop {
     /// <summary>
     /// Whether the local player is where one of <see cref="_watchable"/> plays: where that member would be seen, if
     /// they were not hidden, or the character who runs their game, as one of the festival's takes its player out to a
-    /// raft that is out of sight from there.
+    /// raft that is out of sight from there, and another takes them out to sea.
     /// </summary>
     private bool IsBesideRound(ushort id) {
+        if (!_playerData[id].IsInLocalScene) {
+            return CameraInfoCache.IsWithinBounds(_seaCharacter!.transform.position, Vector2.zero);
+        }
+
         return CameraInfoCache.IsWithinBounds(_playerData[id].PlayerObject!.transform.position, Vector2.zero) ||
                PersonalPlaces.TryFindPlace(FindGame(_memberGames[id].Game!)!.Fsm.gameObject, out var place) &&
                _characters.TryGetValue(place, out var character) &&
@@ -416,9 +438,9 @@ internal partial class MinigameCoop {
 
     /// <summary>
     /// Starts watching the rounds of the members who play one: the member the box named, or the first one who still
-    /// plays if that one is done already.
+    /// plays if that one is done already. For a round out at sea the local player sets out there first.
     /// </summary>
-    /// <returns>Whether watching started.</returns>
+    /// <returns>Whether watching started, or the way there.</returns>
     private bool StartWatching(ushort first) {
         FindWatchable();
         if (_watchable.Count == 0) {
@@ -426,7 +448,13 @@ internal partial class MinigameCoop {
             return false;
         }
 
-        if (!Watch(_watchable.Contains(first) ? first : _watchable[0])) {
+        var id = _watchable.Contains(first) ? first : _watchable[0];
+        if (!_playerData[id].IsInLocalScene) {
+            BeginTrip(HeroController.instance, id);
+            return true;
+        }
+
+        if (!Watch(id)) {
             return false;
         }
 
@@ -465,19 +493,19 @@ internal partial class MinigameCoop {
     /// </summary>
     private void KeepWatching(HeroController hero, ushort id) {
         if (HeroHold.IsTakenByGame(hero)) {
-            StopWatching("the game took the local player's hero");
+            FinishWatching(hero, "the game took the local player's hero");
             return;
         }
 
         if (_mirror.IsMismatched) {
-            StopWatching("the watched place is not the same in both games");
+            FinishWatching(hero, "the watched place is not the same in both games");
             return;
         }
 
         FindWatchable();
         if (!_memberGames.TryGetValue(id, out var member) || member.Game != _watchedGame || !_watchable.Contains(id)) {
             if (_watchable.Count == 0) {
-                StopWatching("nobody plays a round any more");
+                FinishWatching(hero, "nobody plays a round any more");
             } else {
                 WatchAnother(GetNextWatchable(id, 1), $"the round of {_watchedName} is over");
             }
@@ -491,7 +519,7 @@ internal partial class MinigameCoop {
                 _jumpUpSinceWatching = !actions.Jump.IsPressed;
             } else if (actions.Jump.WasPressed) {
                 _offer = Offer.Declined;
-                StopWatching("the local player pressed jump");
+                FinishWatching(hero, "the local player pressed jump");
                 return;
             }
 
@@ -502,12 +530,27 @@ internal partial class MinigameCoop {
             }
         }
 
+        ShowRound();
+        ShowWatchLine(member, id);
+    }
+
+    /// <summary>
+    /// Shows the watched round as it was last told, with the camera where its player's is, and around that player the
+    /// light and the dark at the edge of it that each game has around its own hero.
+    /// </summary>
+    private void ShowRound() {
         _mirror.UpdateView();
         if (_mirror.Camera is { } camera) {
             PlaceCamera(camera);
         }
 
-        ShowWatchLine(member, id);
+        if (_watchedId is { } id && _playerData.TryGetValue(id, out var player) &&
+            player.PlayerObject is { } character && character != null) {
+            var light = HeroController.instance.heroLight;
+            var at = (Vector2) character.transform.position + light.initialLocalPosition;
+            light.transform.SetPosition2D(at);
+            light.vignette.SetPosition2D(at);
+        }
     }
 
     /// <summary>
@@ -562,6 +605,17 @@ internal partial class MinigameCoop {
     }
 
     /// <summary>
+    /// Ends watching of the game's own accord or the local player's: at once, or by taking them back from out at sea.
+    /// </summary>
+    private void FinishWatching(HeroController hero, string reason) {
+        if (_trip is { } trip) {
+            GoBack(hero, trip, reason);
+        } else {
+            StopWatching(reason);
+        }
+    }
+
+    /// <summary>
     /// Stops watching: tells the watched member, takes the picture away, and gives the camera and the hero back.
     /// </summary>
     /// <param name="reason">Why, for the log.</param>
@@ -599,7 +653,7 @@ internal partial class MinigameCoop {
 
         _watchLineSaid = said;
         var place = $"{index + 1}/{playing}";
-        var scored = _watchedGame != null && FindGame(_watchedGame)?.Kind.ScoreVariableName != null;
+        var scored = _watchedGame != null && FindGame(_watchedGame)?.Score != null;
         var english = (playing > 1 ? $"Watching {_watchedName} ({place})" : $"Watching {_watchedName}") +
                       (scored ? $": {member.Score}. " : ". ") +
                       (playing > 1 ? "Left or right to switch, jump to stop watching" : "Press jump to stop watching");
@@ -633,7 +687,8 @@ internal partial class MinigameCoop {
     }
 
     /// <summary>
-    /// Holds the camera still, so that it no longer follows the hero and only goes where it is put.
+    /// Holds the camera still, and the light around the hero, so that they no longer follow the hero and only go where
+    /// they are put.
     /// </summary>
     private void HoldCamera() {
         var controller = GetCameraController();
@@ -645,6 +700,7 @@ internal partial class MinigameCoop {
             controller.FreezeInPlace(true);
         }
 
+        HeroController.instance.DetachHeroLight();
         _cameraHeld = true;
     }
 
@@ -668,7 +724,7 @@ internal partial class MinigameCoop {
 
     /// <summary>
     /// Lets the camera follow the hero again, the way the game lets go of it (the CameraStopFreeze action), which also
-    /// locks it back to the area of the room the hero is in.
+    /// locks it back to the area of the room the hero is in, and the light around the hero.
     /// </summary>
     private void LetCameraGo() {
         if (!_cameraHeld) {
@@ -676,6 +732,7 @@ internal partial class MinigameCoop {
         }
 
         _cameraHeld = false;
+        HeroController.instance.ReattachHeroLight();
         var controller = GetCameraController();
         if (controller != null && controller.mode == CameraController.CameraMode.FROZEN) {
             controller.StopFreeze(true);
