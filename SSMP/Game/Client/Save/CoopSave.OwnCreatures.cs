@@ -3940,7 +3940,7 @@ internal partial class CoopSave {
                     $"[Own creatures] '{place}' is in '{update.StateName}' as in {player.Username}'s game, which " +
                     $"told how it stands there, {off.magnitude:F1} away from where it is there, and is moved by that"
                 );
-                PutAsThere(fsm, update, false);
+                PutAsThere(fsm, update, OwnCreatures.HangsOn(creature));
             } else if (off.magnitude > OwnCreatureDrift) {
                 Logger.Info(
                     $"[Own creatures] '{place}' went to '{update.StateName}' as in {player.Username}'s game, " +
@@ -6277,10 +6277,15 @@ internal partial class CoopSave {
     /// user in the partner's game, faced the other way there and was thrown off the other way into its stun (the
     /// partner's log of 11-19, 20:39:14.575; the user): it faces as there now, and looks at the player beside it as
     /// there.
+    ///
+    /// A part that hangs on its creature with no body of its own is put nowhere (see OwnCreatures.HangsOn), also for a
+    /// member who has just come in: the head of a great machine swings on its neck by a round of its own, and at its
+    /// steps was put up to 1.9 off its neck, where it was in the other game's room, and stayed beside it until the next
+    /// (the partner's log of 12-27, 21:00:15.270).
     /// </summary>
     private bool StaysWhereItIs(Fsm fsm, CoopSaveUpdate update) {
         return update.PartCount is OwnHostStruckPart or OwnStrikeBackPart && !IsUnseen(fsm.GameObject) ||
-               KeepsItsPlace(fsm, update);
+               KeepsItsPlace(fsm, update) || OwnCreatures.HangsOn(fsm.GameObject);
     }
 
     /// <summary>

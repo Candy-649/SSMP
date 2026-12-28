@@ -1419,6 +1419,15 @@ internal static class OwnCreatures {
     }
 
     /// <summary>
+    /// Whether a part of a creature hangs on it with no body of its own, like the head of a machine on its neck: where
+    /// it is in the room, it is by where what it hangs on has it.
+    /// </summary>
+    public static bool HangsOn(GameObject part) {
+        return Owning(part) is { } creature && creature != part && part.transform.IsChildOf(creature.transform) &&
+               !part.TryGetComponent<Rigidbody2D>(out _);
+    }
+
+    /// <summary>
     /// Whether a state machine of a creature that every game runs by itself, or of a part of one, is one that each game
     /// runs by itself for its own player alone (see <see cref="EachGame"/>).
     /// </summary>
