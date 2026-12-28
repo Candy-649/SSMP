@@ -124,12 +124,12 @@ internal sealed class MinigameMirror {
     #region Sending
 
     /// <summary>
-    /// The handle of the room whose place is sent, or -1 while nothing is.
+    /// The handle of the room whose place is sent.
     /// </summary>
-    private int _sendScene = -1;
+    private int _sendScene;
 
     /// <summary>
-    /// The number of the place that is sent.
+    /// The number of the place that is sent, or -1 while none is.
     /// </summary>
     private int _sendPlace = -1;
 
@@ -244,15 +244,16 @@ internal sealed class MinigameMirror {
     }
 
     /// <summary>
-    /// Whether the picture of a place is being sent.
+    /// Whether the picture of a place is being sent. By the place: the engine gives the rooms that it loads handles
+    /// below zero, by which nothing ever counted as being sent, and no watcher saw what a place threw out, like what a
+    /// flea shoots at the player who dodges (the user, 12-28).
     /// </summary>
-    public bool IsSending => _sendScene >= 0;
+    public bool IsSending => _sendPlace >= 0;
 
     /// <summary>
     /// Stops sending, and forgets what was sent.
     /// </summary>
     public void StopSending() {
-        _sendScene = -1;
         _sendPlace = -1;
         _sendParts.Clear();
         _thrown.Clear();
