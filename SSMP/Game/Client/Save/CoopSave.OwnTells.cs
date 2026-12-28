@@ -444,12 +444,13 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether an action of a state that feels what touches the state machine's own object through a component of the
-    /// object, which no state machine sends the tell of (Collision2dEventLayer and the like, which name no object, see
-    /// <see cref="TouchObjectOf"/>), can send an event as something on the layer of the player's body or of their hit
-    /// box comes into it, or stays in it: no one but this game's player is on either, as the figures of the others are
-    /// on none (see <see cref="FeltByLocalPlayer"/>). Another such action of the state may send the same event for
-    /// something else, as the lily pad lands as well when a creature comes down on it, so whether this game's player
-    /// touches the object now is asked too.
+    /// object, whose tell no state machine sends then (Collision2dEventLayer and the like, which name no object, see
+    /// <see cref="TouchObjectOf"/>; for one that its state machine tells of it too, see <see cref="FeelsOnOwner"/>),
+    /// can send an event as something on the layer of the player's body or of their hit box comes into it, or stays in
+    /// it: no one but this game's player is on either, as the figures of the others are on none (see
+    /// <see cref="FeltByLocalPlayer"/>). Another such action of the state may send the same event for something else, as
+    /// the lily pad lands as well when a creature comes down on it, so whether this game's player touches the object
+    /// now is asked too.
     /// </summary>
     private static bool FeelsOnPlayerLayer(FsmState from, string eventName) {
         foreach (var action in from.Actions) {
@@ -468,13 +469,21 @@ internal partial class CoopSave {
     /// <see cref="FeelsOnPlayerLayer"/>).
     /// </summary>
     private static int? TouchLayerOf(FsmStateAction action) {
+        return TouchLayerFieldOf(action)?.GetValue(action) is FsmInt { IsNone: false } layer ? layer.Value : null;
+    }
+
+    /// <summary>
+    /// The field of an action that feels what touches it which says on what layer it feels it, or null for one of a
+    /// kind without one.
+    /// </summary>
+    private static FieldInfo? TouchLayerFieldOf(FsmStateAction action) {
         var type = action.GetType();
         if (!TouchLayerFields.TryGetValue(type, out var layerField)) {
             layerField = type.GetField("collideLayer", BindingFlags.Instance | BindingFlags.Public);
             TouchLayerFields[type] = layerField;
         }
 
-        return layerField?.GetValue(action) is FsmInt { IsNone: false } layer ? layer.Value : null;
+        return layerField;
     }
 
     /// <summary>
@@ -530,11 +539,17 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether an action that feels what touches it feels it on the state machine's own object, which tells the state
-    /// machine itself of the touch (see <see cref="TouchedByLocalPlayer"/>): one whose object is its owner. One without
-    /// a field for its object hears of it through a component that it puts on the object.
+    /// machine itself of the touch (see <see cref="TouchedByLocalPlayer"/>): one whose object is its owner, and one
+    /// that names a layer but no object (Collision2dEventLayer and the like). That one hears of it through a component
+    /// that it puts on the object, and from its state machine too where any other action has that one told of such
+    /// touches: the boss of the peak, whose landings a look at the sides that it hits (CheckCollisionSide) has told to
+    /// its state machine, was not seen to land out of its dash in the air, and in the game that followed the other it
+    /// lay on the ground in the dash until the step came (both logs of 12-27, 13 of 27 landings).
     /// </summary>
     private static bool FeelsOnOwner(FsmStateAction action) {
-        return TouchObjectOf(action) is { OwnerOption: OwnerDefaultOption.UseOwner };
+        return TouchObjectOf(action) is { } watched
+            ? watched.OwnerOption == OwnerDefaultOption.UseOwner
+            : TouchLayerFieldOf(action) != null;
     }
 
     /// <summary>
