@@ -113,6 +113,11 @@ internal static partial class SharedDice {
         /// </summary>
         private bool _madeUp;
 
+        /// <summary>
+        /// Whether something flies about by the run already (see <see cref="StartsToHover"/>).
+        /// </summary>
+        private bool _hovers;
+
         public Run(int seed, ThrownThings.Series? names, float visit) {
             Names = names;
             Visit = visit;
@@ -137,6 +142,16 @@ internal static partial class SharedDice {
         /// How long the run is behind where time outside has it, in seconds.
         /// </summary>
         public float Behind => _levelAt is { } level ? (float) (_timeLost.Seconds - level) : _began.Ago;
+
+        /// <summary>
+        /// Whether something takes its first turn now of flying about a place of its own by the run (see
+        /// <see cref="OnHover"/>).
+        /// </summary>
+        public bool StartsToHover() {
+            var starts = !_hovers;
+            _hovers = true;
+            return starts;
+        }
 
         /// <summary>
         /// Whether what goes by the run at each step of the game's physics is to go one more step now, as it is behind
