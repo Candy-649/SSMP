@@ -36,11 +36,12 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// until its next round end sooner, by a quarter of each at most, and one that started sooner has its next round wait
 /// that much before it starts (see <see cref="MachineClock"/>). A round that something else in the room told the
 /// machine into is the teller's to put right where the teller keeps in step itself (see <see cref="KeepsInStep"/>): a
-/// box that its controller drops, a grinder that the one it goes with sends on, a floor that the creature of a fight
-/// spikes. Where the same round of the scene host's came already and started in another state, this one starts there. A
-/// grinder takes the way of its list that the number of the round gives, in every game alike (see
-/// <see cref="TakeWayOfRound"/>). Before, a game that followed held each machine at the end of its round until the
-/// scene host's word of the next came, and went on by itself only after 10 s without one.
+/// box that its controller drops, a floor that the creature of a fight spikes. Where the same round of the scene
+/// host's came already and started in another state, this one starts there. A grinder takes the way of its list that
+/// the number of the round gives, in every game alike (see <see cref="TakeWayOfRound"/>), and one that goes with
+/// another has no rounds of its own to number or to tell: the round is that of the one that sends it on (see
+/// <see cref="LeaderOf"/>). Before, a game that followed held each machine at the end of its round until the scene
+/// host's word of the next came, and went on by itself only after 10 s without one.
 ///
 /// A grinder that catches a player stops, with the grinders that go with it, until the player is put back at the last
 /// safe place, and that only happened in the game of the player it caught. The user decided (10-06) that whoever is
@@ -48,6 +49,13 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// the caught player's go on. A player who went down instead of being put back is never put back, so their grinders go
 /// on as they go down, the way enemies go on while a player lies waiting to be stood up (the user, 10-06): they can't
 /// hurt a player who lies there.
+///
+/// Each goes on with the way that it was stopped on, and its group with it, as though nothing had stopped them. Before,
+/// they went on from the middle of a way with the next of their list, which is made to start where the one before it
+/// ends: one that was stopped below the edge of a platform that its ways lead around went up against that edge and
+/// stood there until the next catch, as its way up looks for a ceiling above its middle alone. The ones that it sends
+/// on stood with it, or the one that sends it on went round without it, 17 rounds ahead of it by the next catch (both
+/// logs of 12-28, from 22:07:44).
 ///
 /// The machines that send creatures out as a player comes near, or fireballs at the players, are still the scene host's
 /// to pace (see <see cref="MachineKind.WaitsForHost"/>): a game that follows holds each at the end of its round until
@@ -128,9 +136,14 @@ internal partial class CoopSave {
     private const string GrinderFsmName = "Control";
 
     /// <summary>
+    /// The variable of a grinder that holds the one that sends it on, if it goes with one.
+    /// </summary>
+    private const string GrinderLeaderVariableName = "Boss";
+
+    /// <summary>
     /// The variables of a grinder that hold the grinders that go with it, which it stops as it catches the player.
     /// </summary>
-    private static readonly string[] GrinderGroupVariableNames = ["Buddy", "Buddy 2", "Boss"];
+    private static readonly string[] GrinderGroupVariableNames = ["Buddy", "Buddy 2", GrinderLeaderVariableName];
 
     /// <summary>
     /// The states of a grinder catching the local player, which a stop for the partner leaves alone.
@@ -371,6 +384,12 @@ internal partial class CoopSave {
     private readonly Dictionary<Fsm, float> _grindersStoppedForPartner = new();
 
     /// <summary>
+    /// The ways that the grinders here were on as they stopped for a catch, which each goes on with after it. One that
+    /// stood at the end of a way has none.
+    /// </summary>
+    private readonly Dictionary<Fsm, FsmState> _waysStoppedOn = new();
+
+    /// <summary>
     /// The number of the last word about a machine that this game said: a round as scene host, or a grinder that caught
     /// the local player stopping or going on. It starts from the clock, so that the words of a game that was started
     /// again come after those it said before.
@@ -423,10 +442,11 @@ internal partial class CoopSave {
         Catch,
 
         /// <summary>
-        /// The part of a grinder that catches the local player would catch them while they lie waiting to be stood up,
-        /// where nothing can hurt them: it doesn't, and the grinder goes on over them.
+        /// The change is left out. The part of a grinder that catches the local player would catch them while they lie
+        /// waiting to be stood up, where nothing can hurt them: the grinder goes on over them. Or a grinder that goes
+        /// with another is sent on again in the round that it has gone through: it waits for the next.
         /// </summary>
-        SpareLyingPlayer,
+        LeaveOut,
 
         /// <summary>
         /// The controller of a fight here, still in the start of the fight, would be sent into the fight by something
@@ -468,7 +488,7 @@ internal partial class CoopSave {
             }
 
             kind = FindMachineKind(grinder.gameObject, GrinderFsmName);
-            return kind is { IsGrinder: true } ? MachineStep.SpareLyingPlayer : MachineStep.None;
+            return kind is { IsGrinder: true } ? MachineStep.LeaveOut : MachineStep.None;
         }
 
         kind = FindMachineKind(gameObject, fsm.Name);
@@ -507,6 +527,12 @@ internal partial class CoopSave {
         if (kind.AgainFromStateNames is { } againFrom && fsm.ActiveState is { } from &&
             Array.IndexOf(againFrom, from.Name) >= 0) {
             return MachineStep.None;
+        }
+
+        // One that goes with another and has gone through the round of that one waits for the next: a grinder that
+        // caught a player sends its group on once they are put back, and each of the group sends the rest on again
+        if (kind.IsGrinder && LeaderOf(fsm) is { } leader && ClockOf(leader).Number == ClockOf(fsm).Number) {
+            return MachineStep.LeaveOut;
         }
 
         // A grinder at the end of its list only goes back to the first of its ways and picks again, which is the round
@@ -588,7 +614,7 @@ internal partial class CoopSave {
                 _caughtGrinders.Remove(fsm);
                 TellPartnerAboutGrinder(CoopSaveUpdateKind.MachineGo, fsm);
                 return;
-            case MachineStep.SpareLyingPlayer:
+            case MachineStep.LeaveOut:
                 MachineSwitchToStateField?.SetValue(fsm, null);
                 return;
             case MachineStep.StayInStart:
@@ -596,6 +622,7 @@ internal partial class CoopSave {
                 CountDirectedState(fsm, DirectedStep.StayedInStart);
                 return;
             case MachineStep.Catch:
+                NoteWaysOfGroup(fsm);
                 orig(fsm, toState);
                 _caughtGrinders.Add(fsm);
                 TellPartnerAboutGrinder(CoopSaveUpdateKind.MachineStop, fsm);
@@ -685,7 +712,8 @@ internal partial class CoopSave {
     /// the number of the round. In a game that follows the scene host's, a round of the machine's own that it was not
     /// told into waits first where its last started sooner than the scene host's (see <see cref="WaitsBeforeRound"/>);
     /// where the same round of the scene host's came already, it starts in the state that the scene host's did, and the
-    /// two are looked at for how far apart they started (see <see cref="NoteRoundApart"/>).
+    /// two are looked at for how far apart they started (see <see cref="NoteRoundApart"/>). A grinder that goes with
+    /// another is in the round of that one, which nobody has to be told of (see <see cref="LeaderOf"/>).
     /// </summary>
     private void TakeOwnRound(MachineKind kind, Fsm fsm, FsmState toState, Action<Fsm, FsmState> orig) {
         var clock = ClockOf(fsm);
@@ -696,7 +724,8 @@ internal partial class CoopSave {
             return;
         }
 
-        var number = host ? clock.Number + 1 : NextRoundNumber(clock);
+        var leader = kind.IsGrinder ? LeaderOf(fsm) : null;
+        var number = leader != null ? ClockOf(leader).Number : host ? clock.Number + 1 : NextRoundNumber(clock);
         CoopSaveUpdate? hosts = null;
         if (!host && clock.Hosts.TryGetValue(number, out hosts)) {
             if (hosts.StateName != toState.Name && fsm.GetState(hosts.StateName) is { } hostsState) {
@@ -713,7 +742,7 @@ internal partial class CoopSave {
         }
 
         CoopSaveUpdate? word = null;
-        if (host && IsMemberInRoom()) {
+        if (host && leader == null && IsMemberInRoom()) {
             word = MachineRoundWord(fsm, toState);
             word.Key = (ulong) number;
         }
@@ -1146,9 +1175,9 @@ internal partial class CoopSave {
     /// Sets a grinder going into the state that picks its next way onto the way of its list that the number of the
     /// round gives, the first in round 1, as it goes through its list from the start, so that every game takes the same
     /// way in the same round. Each way goes on until the grinder hits something, so where it stands comes right by
-    /// itself as it goes. Before, a game that followed had its grinder put where the scene host's was and on the scene
-    /// host's next way by the scene host's word, only where the word was here as its own round started, and kept its
-    /// grinders 0.05 s behind the scene host's for it (the user, 12-10).
+    /// itself as it goes on from the end of any other. Before, a game that followed had its grinder put where the scene
+    /// host's was and on its next way by the scene host's word, only where the word was here as its own round started,
+    /// and kept its grinders 0.05 s behind the scene host's for it (the user, 12-10).
     /// </summary>
     private static void TakeWayOfRound(FsmState nextWayState, int number) {
         if (GetNextWay(nextWayState) is { array: { } ways } nextWay) {
@@ -1170,11 +1199,42 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// The grinder that sends a grinder on, for one that goes with others: it goes as that one does, a way of its own
+    /// list for each round of that one, so its rounds are those. Counted by itself, one that missed being sent on, as
+    /// it was still under way, stayed a round behind for good.
+    /// </summary>
+    private static Fsm? LeaderOf(Fsm grinder) {
+        return grinder.Variables.GetFsmGameObject(GrinderLeaderVariableName)?.Value is { } leader
+            ? FindMachineFsm(leader, grinder.Name)
+            : null;
+    }
+
+    /// <summary>
+    /// Notes the way that each grinder of a group is on, as a catch of one of them stops them all, to go on with it
+    /// after (see <see cref="StayPutOnReset"/>). One stopped for another catch already keeps the way that it was on.
+    /// </summary>
+    private void NoteWaysOfGroup(Fsm fsm) {
+        foreach (var grinder in GetGrinderGroup(fsm)) {
+            if (grinder.ActiveState is not { } state || state.Name == GrinderStoppedStateName ||
+                GrinderCatchStateNames.Contains(state.Name)) {
+                continue;
+            }
+
+            if (state.Actions.Any(action => action is AccelerateToX or AccelerateToY)) {
+                _waysStoppedOn[grinder] = state;
+            } else {
+                _waysStoppedOn.Remove(grinder);
+            }
+        }
+    }
+
+    /// <summary>
     /// Lets a grinder that caught the local player stop and send its group on as the game has it, but without going back
     /// to where it began and to the first of its ways: the user decided (10-06) that being caught no longer sends the
-    /// machines back, which only ever happened in the game of the player who was caught.
+    /// machines back, which only ever happened in the game of the player who was caught. It goes on with the way that
+    /// it was stopped on, if it was on one, instead of with the wait before the next.
     /// </summary>
-    private static void StayPutOnReset(Fsm fsm, FsmState toState, Action<Fsm, FsmState> orig) {
+    private void StayPutOnReset(Fsm fsm, FsmState toState, Action<Fsm, FsmState> orig) {
         var switchedOff = new List<FsmStateAction>();
         foreach (var action in toState.Actions) {
             if (action is { Enabled: true } and (SetPosition or SetBoolValue)) {
@@ -1191,7 +1251,16 @@ internal partial class CoopSave {
             }
         }
 
-        Logger.Info($"The grinder '{fsm.GameObject.name}' stays where it is instead of going back to its start");
+        // Its state that sends it back is over as it starts, so the game is about to take it into the wait
+        if (_waysStoppedOn.Remove(fsm, out var way)) {
+            MachineSwitchToStateField?.SetValue(fsm, way);
+        }
+
+        var place = fsm.GameObject.transform.position;
+        Logger.Info(
+            $"The grinder '{fsm.GameObject.name}' stays at ({place.x:F1}, {place.y:F1}) instead of going back to its " +
+            "start, and goes on " + (way != null ? $"with '{way.Name}'" : "as its next round comes")
+        );
     }
 
     /// <summary>
@@ -1388,6 +1457,7 @@ internal partial class CoopSave {
         _cogsStoppedForLocal.Clear();
         _cogsStoppedForMembers.Clear();
         _grindersStoppedForPartner.Clear();
+        _waysStoppedOn.Clear();
         _directors.Clear();
         _fightStatesHere.Clear();
         LogDirectedStates();
@@ -1420,6 +1490,7 @@ internal partial class CoopSave {
             return;
         }
 
+        NoteWaysOfGroup(fsm);
         foreach (var grinder in GetGrinderGroup(fsm)) {
             if (grinder.ActiveState?.Name is { } state && GrinderCatchStateNames.Contains(state)) {
                 continue;
