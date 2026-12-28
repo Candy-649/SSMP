@@ -93,6 +93,11 @@ internal class KnightShown : MonoBehaviour {
     /// </summary>
     public bool HidesBody { get; private set; }
 
+    /// <summary>
+    /// What the copies that don't go along with the character are under.
+    /// </summary>
+    public GameObject PiecesInRoom => _inRoom.gameObject;
+
     private void Awake() {
         _body = GetComponent<tk2dSpriteAnimator>();
         _block = new MaterialPropertyBlock();

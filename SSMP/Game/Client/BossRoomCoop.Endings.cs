@@ -15,8 +15,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// <summary>
 /// The end of a boss that takes the player's character over to play itself out, as one does with a parry and a last
 /// blow. Each game's boss plays its end on that game's own player's character, so each player plays it with their own
-/// (the user, 11-26): while such an end has the local player's character, the other players' characters and their
-/// attacks are hidden here, those of a player who comes in meanwhile too, and nothing is drawn in their look (see
+/// (the user, 11-26): while such an end has the local player's character, the other players are hidden here (see
+/// <see cref="HiddenPlayers"/>), one who comes in meanwhile too, and nothing is drawn in their look (see
 /// <see cref="HeldLook.LocalEnding"/>); they show again once the local player has control again, or the room changes.
 /// Nobody is told: each game hides the others by itself.
 ///
@@ -40,10 +40,9 @@ internal partial class BossRoomCoop {
     private bool _endingHasLocalPlayer;
 
     /// <summary>
-    /// The characters of the other players and their attacks, hidden while the end of a creature has the local player's
-    /// character.
+    /// The other players, hidden while the end of a creature has the local player's character.
     /// </summary>
-    private readonly KeptFromDrawing _othersHidden = new();
+    private readonly HiddenPlayers _othersHidden = new();
 
     /// <summary>
     /// The handler that hides the other players every frame while such an end lasts, made once.
@@ -116,21 +115,16 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Hides the characters of the other players in the room and their attacks this frame, those of a player who came
-    /// in meanwhile too, while the end of a creature has the local player's character.
+    /// Hides the other players in the room this frame, one who came in meanwhile too, while the end of a creature has
+    /// the local player's character.
     /// </summary>
     private void HideOthers() {
         _othersHidden.Gather();
         foreach (var player in _playerData.Values) {
-            if (player.IsInLocalScene && player.PlayerContainer is { } container) {
-                _othersHidden.KeepOff(container, true);
-            }
+            _othersHidden.Hide(player);
         }
 
-        foreach (var attack in RemoteAttackComponent.Active) {
-            _othersHidden.KeepOff(attack.gameObject, true);
-        }
-
+        _othersHidden.HideAttacks();
         _othersHidden.Apply();
     }
 
@@ -145,7 +139,7 @@ internal partial class BossRoomCoop {
         _endingHasLocalPlayer = false;
         HeldLook.LocalEnding = false;
         MonoBehaviourUtil.Instance.OnUpdateEvent -= _hideOthers;
-        _othersHidden.ShowEverything();
+        _othersHidden.ShowEveryone();
         Logger.Info($"[Ending] The other players show again here: {why}");
     }
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using HutongGames.PlayMaker.Actions;
+using SSMP.Game.Client;
 using SSMP.Internals;
 using SSMP.Util;
 using UnityEngine;
@@ -110,7 +111,10 @@ internal class ThrownTool : BaseAttackTool {
                 Copies.Remove(key);
                 break;
             case ToolMessageKind.Beam:
-                BeamShot.Play(playerObject, reader);
+                if (!HiddenPlayers.Contains(playerObject)) {
+                    BeamShot.Play(playerObject, reader);
+                }
+
                 break;
             case ToolMessageKind.LiveList:
                 KeepLive(playerObject, reader);
@@ -143,7 +147,8 @@ internal class ThrownTool : BaseAttackTool {
     }
 
     /// <summary>
-    /// Makes the copy of a thing that the partner threw.
+    /// Makes the copy of a thing that the partner threw. None is made for a partner who is hidden (see
+    /// <see cref="HiddenPlayers"/>), but of what every game has as its own, which the local player may take.
     /// </summary>
     private void Spawn(GameObject playerObject, (int, byte) key, BinaryReader reader) {
         var spawn = ToolMessages.ReadSpawn(reader);
@@ -159,6 +164,11 @@ internal class ThrownTool : BaseAttackTool {
                 ToolCopyRules.GetState(spawn.PrefabName)?.Apply(old.gameObject, spawn.Extra);
             }
 
+            return;
+        }
+
+        var own = ToolCopyRules.GetEveryGamesOwn(spawn.PrefabName);
+        if (own == null && HiddenPlayers.Contains(playerObject)) {
             return;
         }
 
@@ -184,7 +194,6 @@ internal class ThrownTool : BaseAttackTool {
         copy.name = prefab.name;
         copy.transform.localScale = new Vector3(spawn.Scale.x, spawn.Scale.y, prefab.transform.localScale.z);
 
-        var own = ToolCopyRules.GetEveryGamesOwn(spawn.PrefabName);
         var marker = copy.AddComponentIfNotPresent<RemoteToolCopy>();
         marker.Poisoned = spawn.Poisoned;
         marker.Thrower = playerObject;
@@ -811,6 +820,16 @@ internal class ThrownTool : BaseAttackTool {
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The copies here of the things that a player threw, without this game's own of what every game has as its own.
+    /// </summary>
+    /// <param name="playerObject">The character of the player.</param>
+    public static IEnumerable<GameObject> CopiesOf(GameObject playerObject) {
+        var player = playerObject.GetInstanceID();
+        return Copies.Where(pair => pair.Key.Player == player && pair.Value != null && pair.Value.FromThrower)
+            .Select(pair => pair.Value.gameObject);
     }
 
     /// <summary>

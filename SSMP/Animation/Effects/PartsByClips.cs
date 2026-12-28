@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SSMP.Game.Client;
 using SSMP.Internals;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -420,7 +421,7 @@ internal static class PartsByClips {
 
     /// <summary>
     /// Brings a part of a character out from its start, unless it stays out until it is made to go and is out already
-    /// for this move.
+    /// for this move, or its player is hidden (see <see cref="HiddenPlayers"/>).
     /// </summary>
     /// <param name="playerObject">The character.</param>
     /// <param name="id">The ID of the player, for the log.</param>
@@ -428,6 +429,10 @@ internal static class PartsByClips {
     /// <param name="clipName">The name of the clip that brings it out.</param>
     /// <param name="goesAt">When the part goes as that clip is over (see <see cref="Rule.UntilEnd"/>), or null.</param>
     private static void ComeOut(GameObject playerObject, ushort id, Rule rule, string clipName, float? goesAt) {
+        if (HiddenPlayers.Contains(playerObject)) {
+            return;
+        }
+
         if (rule.If != null && !rule.If(playerObject)) {
             Logger.Info($"[Parts] Player {id} starts '{clipName}': '{rule.Path}' does not come out where it is");
             return;

@@ -605,11 +605,10 @@ internal class PlayerManager {
 
     /// <summary>
     /// Takes off a character everything that its player's moves and tools put there, as its player leaves the room or
-    /// the local player does: the looks end, what the player's tools left in the room goes with it, and everything
-    /// under the parts of the character that effects go under is destroyed (see <see cref="EffectHolders"/>), to be
-    /// made again when next needed. A character put away goes behind all others that wait, so it stands for a player
-    /// again only after every one of them did (see <see cref="SpawnPlayer"/>); what was left on it then showed on that
-    /// player.
+    /// the local player does: the looks end, what the player's tools left in the room goes with it, and so does what
+    /// their moves put on the character (see <see cref="TakeOffEffects"/>). A character put away goes behind all others
+    /// that wait, so it stands for a player again only after every one of them did (see <see cref="SpawnPlayer"/>);
+    /// what was left on it then showed on that player.
     /// </summary>
     /// <param name="playerContainer">The game object representing the player container.</param>
     private void ResetPlayerContainer(GameObject playerContainer) {
@@ -621,8 +620,17 @@ internal class PlayerManager {
             LetGoOfGoneRoomCopies(character, copies);
         }
 
-        PartsByClips.Reset(character);
         ThrownTool.RemoveCopies(character);
+        TakeOffEffects(character);
+    }
+
+    /// <summary>
+    /// Takes off a character everything that its player's moves put there: what is under the parts of it that effects
+    /// go under is destroyed (see <see cref="EffectHolders"/>), to be made again when next needed.
+    /// </summary>
+    /// <param name="character">The character.</param>
+    public static void TakeOffEffects(GameObject character) {
+        PartsByClips.Reset(character);
 
         foreach (var name in EffectHolders) {
             var holder = character.transform.Find(name);

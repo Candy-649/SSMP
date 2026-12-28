@@ -3,63 +3,62 @@ using SSMP.Util;
 namespace SSMP.Game.Client;
 
 /// <summary>
-/// Who is hidden while a round is played. The local player sees nobody else while they play a round, nor anyone else's
-/// attacks, and a player who plays a round is seen by nobody but those who watch them. A player who watches sees
-/// neither their own hero nor their own game's parts of the watched place, which the picture of the round shows in
-/// their stead (see <see cref="MinigameMirror"/>). What is hidden is kept from drawing (see
-/// <see cref="KeptFromDrawing"/>).
+/// Who is hidden while a round is played. The local player sees and hears nobody else while they play a round, and a
+/// player who plays a round is seen and heard by nobody but those who watch them (see <see cref="HiddenPlayers"/>). A
+/// player who watches sees neither their own hero nor their own game's parts of the watched place, which the picture of
+/// the round shows in their stead (see <see cref="MinigameMirror"/>).
 /// </summary>
 internal partial class MinigameCoop {
     /// <summary>
-    /// What is hidden here.
+    /// The other players who are hidden here.
     /// </summary>
-    private readonly KeptFromDrawing _hidden = new();
+    private readonly HiddenPlayers _othersHidden = new();
+
+    /// <summary>
+    /// The local player's own hero and their own game's parts of a place, while they watch a round there.
+    /// </summary>
+    private readonly KeptFromDrawing _ownHidden = new();
 
     /// <summary>
     /// Hides who should not be seen this frame, and shows again what no longer needs hiding.
     /// </summary>
     private void UpdateHiding(HeroController hero, Game? local) {
-        _hidden.Gather();
+        _othersHidden.Gather();
+        _ownHidden.Gather();
 
         var playing = local != null;
         foreach (var player in _playerData.Values) {
-            if (!player.IsInLocalScene || player.PlayerContainer is not { } container || container == null) {
-                continue;
-            }
-
             var inRound = _memberGames.TryGetValue(player.Id, out var member) && member.Game != null;
             if (playing || inRound && player.Id != _watchedId) {
-                _hidden.KeepOff(container, true);
+                _othersHidden.Hide(player);
             }
         }
 
         if (playing) {
-            foreach (var attack in RemoteAttackComponent.Active) {
-                if (attack != null) {
-                    _hidden.KeepOff(attack.gameObject, true);
-                }
-            }
+            _othersHidden.HideAttacks();
         }
 
         if (_watchedId != null) {
-            _hidden.KeepOff(hero.gameObject, true);
+            _ownHidden.KeepOff(hero.gameObject, true);
 
             if (_mirror.ViewedParts is { } parts) {
                 for (var index = 0; index < parts.Count; index++) {
                     if (parts[index] is { } part && part != null) {
-                        _hidden.KeepOff(part, false);
+                        _ownHidden.KeepOff(part, false);
                     }
                 }
             }
         }
 
-        _hidden.Apply();
+        _othersHidden.Apply();
+        _ownHidden.Apply();
     }
 
     /// <summary>
-    /// Lets everything that was kept from drawing here draw again.
+    /// Shows everything again that was hidden here.
     /// </summary>
     private void ShowEverything() {
-        _hidden.ShowEverything();
+        _othersHidden.ShowEveryone();
+        _ownHidden.LetGoOfAll();
     }
 }

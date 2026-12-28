@@ -1144,7 +1144,8 @@ internal class AnimationManager {
     /// <summary>
     /// Plays an effect on the character of another player: of a clip or a sub-animation of theirs, or of a clip change
     /// of theirs that never arrived and was put right from what they play (see <see cref="OnPlayerClipState"/>). One
-    /// that can hurt hurts the local player only where the teams have it so.
+    /// that can hurt hurts the local player only where the teams have it so. Of a player who is hidden (see
+    /// <see cref="HiddenPlayers"/>), only those go on that are more than something to see and hear.
     /// </summary>
     /// <param name="id">The ID of the player.</param>
     /// <param name="playerObject">Their character.</param>
@@ -1158,6 +1159,11 @@ internal class AnimationManager {
         CrestType crestType,
         byte[]? effectInfo
     ) {
+        if (HiddenPlayers.Contains(playerObject) &&
+            effect is not (ThrownTool or NeedolinEffect or MinigameView or Bench)) {
+            return;
+        }
+
         if (effect is DamageAnimationEffect damageAnimationEffect) {
             SetShouldDoDamage(id, damageAnimationEffect);
         }
@@ -1298,7 +1304,10 @@ internal class AnimationManager {
         // The parts of the hero that come with the moves of the character come out and go by what it starts, and its
         // taunts say their voice (see PartsByClips)
         PartsByClips.OnCharacterClip(playerObject!, id, clipName, clip, crestType, lateBy);
-        TauntVoice.OnCharacterClip(playerObject!, id, clipName, crestType, lateBy);
+        if (!HiddenPlayers.Contains(playerObject!)) {
+            TauntVoice.OnCharacterClip(playerObject!, id, clipName, crestType, lateBy);
+        }
+
         return true;
     }
 
@@ -1523,6 +1532,8 @@ internal class AnimationManager {
     /// every look in it shows, or keeps showing, with what it shows, and every look that showed and is not in it ends at
     /// once. The first word heard of a figure ends whatever it showed before it, like the moment that a player who just
     /// came in is kept hidden until they say whether the game hides them (see <see cref="HeroHidden.HideNewcomer"/>).
+    /// A player who is hidden here (see <see cref="HiddenPlayers"/>) shows only those that say which figure is theirs,
+    /// or they would be seen as another for a moment once they show again.
     /// </summary>
     /// <param name="id">The ID of the player.</param>
     /// <param name="stamp">Which update of theirs said them, counted round.</param>
@@ -1547,7 +1558,9 @@ internal class AnimationManager {
         uint shown = 0;
         foreach (var look in LookInfo.PutTogether(looks)) {
             var kind = (LookKind) look.Kind;
-            if (!LookEffects.TryGetValue(kind, out var effect)) {
+            if (!LookEffects.TryGetValue(kind, out var effect) ||
+                kind is not (LookKind.Hidden or LookKind.RoomFigure or LookKind.Knight) &&
+                HiddenPlayers.Contains(playerObject!)) {
                 continue;
             }
 

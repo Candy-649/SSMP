@@ -327,7 +327,7 @@ internal static class LinecasterPull {
         }
 
         Others.Clear();
-        Wrapped.ShowEverything();
+        Wrapped.LetGoOfAll();
     }
 
     /// <summary>
