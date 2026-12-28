@@ -218,20 +218,18 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
     }
 
     /// <summary>
-    /// Set the reliable packet data contained in the lost packet as resend data in this one.
+    /// Has the reliable data of a packet that was lost go again in this one: its own by its number, and what it sent
+    /// again of packets lost before it still by the numbers of those, by which the other side knows what it took
+    /// already (see <see cref="DropTakenData"/>).
     /// </summary>
     /// <param name="lostPacket">The update packet instance that was lost.</param>
     public void SetLostReliableData(UpdatePacket<TPacketId> lostPacket) {
-        // Retrieve the lost packet data
-        var lostPacketData = lostPacket.GetPacketData();
-
-        // Finally, put the packet data dictionary in the resend dictionary keyed by its sequence number
-        var reliablePacketData = CopyReliableDataDict(
-            lostPacketData,
-            t => NormalPacketData.ContainsKey(t)
+        _resendPacketData[lostPacket.Sequence] = CopyReliableDataDict(
+            lostPacket.NormalPacketData, NormalPacketData.ContainsKey
         );
-
-        _resendPacketData[lostPacket.Sequence] = reliablePacketData;
+        foreach (var earlier in lostPacket._resendPacketData) {
+            _resendPacketData[earlier.Key] = CopyReliableDataDict(earlier.Value, NormalPacketData.ContainsKey);
+        }
     }
 
     /// <summary>
@@ -330,15 +328,24 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
     }
 
     /// <summary>
-    /// Drops resend data that is duplicate, i.e. that we already received in an earlier packet.
-    /// Optimized to minimize iterations and avoid allocations when possible.
+    /// Drops the reliable data of a packet that arrived which was taken already, and notes the rest as taken: what is
+    /// taken for lost goes again, and all of it may come, only late, in the packet that it was in first and in each that
+    /// sent it again.
     /// </summary>
-    /// <param name="receivedSequenceNumbers">A list containing sequence numbers that were already
-    /// received. Uses List for efficient linear iteration.</param>
-    public void DropDuplicateResendData(List<ushort> receivedSequenceNumbers) {
-        if (_resendPacketData.Count > 0) {
-            foreach (var seq in receivedSequenceNumbers) {
-                _resendPacketData.Remove(seq);
+    /// <param name="taken">The sequence numbers of the packets whose reliable data was taken, whichever packet brought
+    /// it (see UpdateManager.TakenKept).</param>
+    public void DropTakenData(HashSet<ushort> taken) {
+        if (!taken.Add(Sequence)) {
+            foreach (var id in new List<TPacketId>(NormalPacketData.Keys)) {
+                if (NormalPacketData[id].IsReliable) {
+                    NormalPacketData.Remove(id);
+                }
+            }
+        }
+
+        foreach (var sequence in OldestFirst(_resendPacketData)) {
+            if (!taken.Add(sequence)) {
+                _resendPacketData.Remove(sequence);
             }
         }
     }

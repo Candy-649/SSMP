@@ -238,6 +238,21 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     private List<ushort>? _receivedSequences;
 
     /// <summary>
+    /// The sequence numbers of the packets of the other side's whose reliable data was taken here, with the packet
+    /// itself or with a later one that sent it again (see <see cref="UpdatePacket{TPacketId}.DropTakenData"/>), of the
+    /// last <see cref="TakenKept"/>. Lazily initialized only when transport requires sequencing.
+    /// </summary>
+    private HashSet<ushort>? _sequencesTaken;
+
+    /// <summary>
+    /// For how many packets back it is kept whose reliable data was taken: 17 s at 60 packets a second, where a
+    /// connection that brings nothing ends after 5 (see <see cref="ConnectionTimeout"/>). What was received was known
+    /// for as far back as a packet acknowledges, 64 packets, and what a stall of the line held back for 0.75 s was
+    /// taken twice (two test games, 12-28).
+    /// </summary>
+    private const int TakenKept = 1024;
+
+    /// <summary>
     /// Thread for running the precise send loop.
     /// Replaces System.Timers.Timer for better consistency and reduced jitter.
     /// </summary>
@@ -768,6 +783,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
         if (_requiresSequencing) {
             _receivedSequences ??= [];
+            _sequencesTaken ??= [];
             _congestionManager ??= new CongestionManager<TOutgoing, TPacketId>(this, _rttTracker);
         }
 
@@ -931,8 +947,14 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         // Add sequence to received set and manage window size
         AddReceivedSequence(sequence);
 
-        // Check for duplicate resend data using O(1) HashSet lookup
-        packet.DropDuplicateResendData(_receivedSequences!);
+        // Each word once, however often it was sent
+        lock (Lock) {
+            packet.DropTakenData(_sequencesTaken!);
+            if (_sequencesTaken!.Count > 2 * TakenKept) {
+                var last = (ushort) (_remoteSequence - TakenKept);
+                _sequencesTaken.RemoveWhere(each => !SequenceNumbers.IsGreaterThan(each, last));
+            }
+        }
 
         if (SequenceNumbers.IsGreaterThan(sequence, _remoteSequence)) {
             _remoteSequence = sequence;
@@ -1791,6 +1813,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
         lock (Lock) {
             _receivedSequences?.Clear();
+            _sequencesTaken?.Clear();
             _localSequence = 0;
             _remoteSequence = 0;
 
