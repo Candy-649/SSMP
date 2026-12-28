@@ -833,8 +833,7 @@ internal partial class BossRoomCoop {
             return true;
         }
 
-        foreach (var loader in UnityEngine.Object.FindObjectsByType<SceneAdditiveLoadConditional>(
-                     FindObjectsInactive.Include, FindObjectsSortMode.None)) {
+        foreach (var loader in RoomParts.All<SceneAdditiveLoadConditional>()) {
             if (LoadsRoom(loader, LoaderSceneField) &&
                 LoaderBlacklistField?.GetValue(loader) is SceneAdditiveLoadConditional[] blacklist &&
                 Array.IndexOf(blacklist, self) >= 0) {

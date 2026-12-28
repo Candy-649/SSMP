@@ -163,13 +163,13 @@ internal partial class GamePatcher {
         _sceneNeedolinListenersFound = true;
 
         SceneSyncedAudioPlayers.Clear();
-        SceneSyncedAudioPlayers.AddRange(Object.FindObjectsByType<NeedolinSyncedAudioPlayer>(FindObjectsSortMode.None));
+        SceneSyncedAudioPlayers.AddRange(RoomParts.Active<NeedolinSyncedAudioPlayer>());
 
         SceneSyncLoops.Clear();
-        SceneSyncLoops.AddRange(Object.FindObjectsByType<SyncNeedolinLoop>(FindObjectsSortMode.None));
+        SceneSyncLoops.AddRange(RoomParts.Active<SyncNeedolinLoop>());
 
         SceneSingingRangeAttackers.Clear();
-        foreach (var attacker in Object.FindObjectsByType<RangeAttacker>(FindObjectsSortMode.None)) {
+        foreach (var attacker in RoomParts.Active<RangeAttacker>()) {
             if (RangeAttackerSingRangeField?.GetValue(attacker) is TrackTriggerObjects singRange && singRange != null) {
                 SceneSingingRangeAttackers.Add(attacker);
             }

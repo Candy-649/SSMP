@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
-using Object = UnityEngine.Object;
 
 namespace SSMP.Game.Client.Save;
 
@@ -32,7 +31,7 @@ internal partial class CoopSave {
         }
 
         List<string>? restored = null;
-        foreach (var lamp in Object.FindObjectsByType<WeaverHeatLamp>(FindObjectsSortMode.None)) {
+        foreach (var lamp in RoomParts.Active<WeaverHeatLamp>()) {
             if (!lamp.TryGetComponent<Breakable>(out var breakable)) {
                 continue;
             }

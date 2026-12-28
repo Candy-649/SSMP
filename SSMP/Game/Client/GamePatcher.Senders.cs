@@ -495,9 +495,8 @@ internal partial class GamePatcher {
     /// <param name="scene">The room.</param>
     internal static void GrowSenderPools(Scene scene) {
         var grown = new HashSet<SenderPool>();
-        foreach (var fsm in Object.FindObjectsByType<PlayMakerFSM>(FindObjectsSortMode.None)) {
-            if (fsm.gameObject.scene != scene || SenderOf(fsm.gameObject) is not { } sender ||
-                !grown.Add(sender.Pool)) {
+        foreach (var fsm in RoomParts.Active<PlayMakerFSM>(scene)) {
+            if (SenderOf(fsm.gameObject) is not { } sender || !grown.Add(sender.Pool)) {
                 continue;
             }
 

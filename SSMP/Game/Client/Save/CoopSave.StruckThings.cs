@@ -4,7 +4,6 @@ using System.Linq;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
-using Object = UnityEngine.Object;
 
 namespace SSMP.Game.Client.Save;
 
@@ -313,12 +312,11 @@ internal partial class CoopSave {
     /// </summary>
     /// <param name="player">The member.</param>
     private void SendStruckThingsTo(ClientPlayerData player) {
+        // All scripts of the room at once, as there are eleven kinds
+        var scripts = RoomParts.All<MonoBehaviour>();
         for (var i = 0; i < StruckKinds.Length; i++) {
             var kind = StruckKinds[i];
-            foreach (var found in Object.FindObjectsByType(
-                         kind.Type, FindObjectsInactive.Include, FindObjectsSortMode.None
-                     )) {
-                var thing = (MonoBehaviour) found;
+            foreach (var thing in scripts.Where(kind.Type.IsInstanceOfType)) {
                 var taken = kind.Taken(thing);
                 if (!thing.didAwake || !taken.Any(number => number > 0) ||
                     taken[0] == 0 && !thing.isActiveAndEnabled || !CoopHits.IsOneForAll(thing)) {

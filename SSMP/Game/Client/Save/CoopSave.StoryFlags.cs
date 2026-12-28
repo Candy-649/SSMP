@@ -300,10 +300,8 @@ internal partial class CoopSave {
         var fields = GetStoryFields();
         var names = new HashSet<string>(StringComparer.Ordinal);
         var tested = new List<string>();
-        foreach (var fsm in UnityEngine.Object.FindObjectsByType<PlayMakerFSM>(
-                     FindObjectsInactive.Include, FindObjectsSortMode.None
-                 )) {
-            if (fsm == null || fsm.gameObject.scene != scene || fsm.FsmStates == null) {
+        foreach (var fsm in RoomParts.All<PlayMakerFSM>(scene)) {
+            if (fsm.FsmStates == null) {
                 continue;
             }
 

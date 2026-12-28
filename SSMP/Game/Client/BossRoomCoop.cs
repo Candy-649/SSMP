@@ -15,7 +15,6 @@ using SSMP.Util;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
-using Object = UnityEngine.Object;
 
 namespace SSMP.Game.Client;
 
@@ -1024,10 +1023,7 @@ internal partial class BossRoomCoop {
         if (!_sceneScanned) {
             _sceneScanned = true;
             _madeFsms.Clear();
-            foreach (var playMakerFsm in Object.FindObjectsByType<PlayMakerFSM>(
-                         FindObjectsInactive.Include,
-                         FindObjectsSortMode.None
-                     )) {
+            foreach (var playMakerFsm in RoomParts.All<PlayMakerFSM>()) {
                 ScanFsm(playMakerFsm);
             }
 

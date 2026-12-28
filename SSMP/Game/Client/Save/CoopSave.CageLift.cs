@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
-using Object = UnityEngine.Object;
 
 namespace SSMP.Game.Client.Save;
 
@@ -287,8 +286,7 @@ internal partial class CoopSave {
     /// Adds the cage lifts of the current room.
     /// </summary>
     private void AddRoomCageLifts(List<SyncedLift> lifts) {
-        foreach (var control in Object.FindObjectsByType<LiftControl>(FindObjectsInactive.Exclude,
-                     FindObjectsSortMode.None)) {
+        foreach (var control in RoomParts.Active<LiftControl>()) {
             lifts.Add(GetCageLift(control));
         }
     }

@@ -270,9 +270,7 @@ internal partial class CoopSave {
     /// The benches that change state are found as they do, but one that has stood still since the room loaded is not.
     /// </summary>
     private void FindTollBenches() {
-        foreach (var component in UnityEngine.Object.FindObjectsByType<PlayMakerFSM>(
-                     FindObjectsInactive.Exclude, FindObjectsSortMode.None
-                 )) {
+        foreach (var component in RoomParts.Active<PlayMakerFSM>()) {
             if (component != null && component.FsmName == TollBenchFsmName && component.Fsm is { } fsm &&
                 !_tollBenchesByFsm.ContainsKey(fsm)) {
                 TryAddTollBench(fsm);

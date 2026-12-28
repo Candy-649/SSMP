@@ -319,9 +319,7 @@ internal partial class CoopSave {
                 continue;
             }
 
-            foreach (var door in UnityEngine.Object.FindObjectsByType<Trapdoor>(
-                         FindObjectsInactive.Exclude, FindObjectsSortMode.None
-                     )) {
+            foreach (var door in RoomParts.Active<Trapdoor>()) {
                 if (door != null && door.gameObject.scene == entrance.gameObject.scene && ClosesByItself(door) &&
                     FindTrapdoorExit(door) == entrance && TrapdoorStartSignField?.GetValue(door) is float startSign) {
                     sign = startSign;

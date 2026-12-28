@@ -7,7 +7,6 @@ using SSMP.Util;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
-using Object = UnityEngine.Object;
 
 #pragma warning disable CS0618 // Type or member is obsolete
 
@@ -286,30 +285,24 @@ internal class EntityManager {
     /// (Climber, Walker, BigCentipede, CameraLockArea, DreamPlatform, FlockFlyer).
     /// </summary>
     private static IEnumerable<GameObject> CollectCandidates(Scene scene) {
-        var fromDeathEffects = Object.FindObjectsOfType<EnemyDeathEffects>()
-                                     .Where(e => e.gameObject.scene == scene)
-                                     .Select(PreInstantiated);
-
-        var fromFsms = Object.FindObjectsOfType<PlayMakerFSM>(true)
-                             .Where(fsm => fsm.gameObject.scene == scene)
-                             .Select(fsm => fsm.gameObject);
-
+        var fromDeathEffects = RoomParts.Active<EnemyDeathEffects>(scene).Select(PreInstantiated);
+        var fromFsms = RoomParts.All<PlayMakerFSM>(scene).Select(fsm => fsm.gameObject);
         var fromComponents = new[] {
-            Object.FindObjectsOfType<Climber>(true).Select(c => c.gameObject),
-            Object.FindObjectsOfType<Walker>(true).Select(c => c.gameObject),
-            Object.FindObjectsOfType<BigCentipede>(true).Select(c => c.gameObject),
-            Object.FindObjectsOfType<CameraLockArea>(true).Select(c => c.gameObject),
-            Object.FindObjectsOfType<DreamPlatform>(true).Select(c => c.gameObject),
+            RoomParts.All<Climber>(scene).Select(c => c.gameObject),
+            RoomParts.All<Walker>(scene).Select(c => c.gameObject),
+            RoomParts.All<BigCentipede>(scene).Select(c => c.gameObject),
+            RoomParts.All<CameraLockArea>(scene).Select(c => c.gameObject),
+            RoomParts.All<DreamPlatform>(scene).Select(c => c.gameObject),
             // Also the ones not out yet: many wait in a part of the room that is only switched on after this
-            Object.FindObjectsOfType<FlockFlyer>(true).Select(c => c.gameObject),
+            RoomParts.All<FlockFlyer>(scene).Select(c => c.gameObject),
         }.SelectMany(x => x);
 
         // What the shell of a creature makes ahead of time to let out when the creature dies is not in the room until
         // then, and it is taken when it is let out (RoomCreatures). Taken as the room starts, the ones in a room were
         // taken for a single creature: they wait alike where the game makes them
-        var madeAhead = Object.FindObjectsOfType<PreInstantiateGameObject>(true)
-                              .Select(shell => shell.InstantiatedGameObject)
-                              .ToHashSet();
+        var madeAhead = RoomParts.All<PreInstantiateGameObject>(scene)
+                                 .Select(shell => shell.InstantiatedGameObject)
+                                 .ToHashSet();
 
         return fromDeathEffects
                // Expand each object to itself and all children

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 using UnityEngine;
-using Object = UnityEngine.Object;
 
 namespace SSMP.Game.Client.Save;
 
@@ -438,9 +437,7 @@ internal partial class CoopSave {
                 return;
             }
 
-            foreach (var sequence in Object.FindObjectsByType<BouncePodSequence>(
-                         FindObjectsInactive.Include, FindObjectsSortMode.None
-                     )) {
+            foreach (var sequence in RoomParts.All<BouncePodSequence>()) {
                 if (sequence.persistent == null || sequence.currentSequenceIndex >= rounds ||
                     sequence.targetPodIndex >= 0 || sequence.playSequenceRoutine != null) {
                     continue;
@@ -479,9 +476,7 @@ internal partial class CoopSave {
     /// Finds the music box of a loaded room by its key (see <see cref="GetPodSequenceKey"/>).
     /// </summary>
     private static BouncePodSequence? FindPodSequence(string scene, uint key) {
-        foreach (var sequence in Object.FindObjectsByType<BouncePodSequence>(
-                     FindObjectsInactive.Include, FindObjectsSortMode.None
-                 )) {
+        foreach (var sequence in RoomParts.All<BouncePodSequence>()) {
             if (sequence.gameObject.scene.name == scene && GetPodSequenceKey(sequence) == key) {
                 return sequence;
             }

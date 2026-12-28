@@ -4,7 +4,6 @@ using System.Linq;
 using HutongGames.PlayMaker;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
-using Object = UnityEngine.Object;
 
 namespace SSMP.Game.Client.Save;
 
@@ -496,8 +495,7 @@ internal partial class CoopSave {
     /// Adds the platform lifts of the current room.
     /// </summary>
     private void AddRoomFsmLifts(List<SyncedLift> lifts) {
-        foreach (var platform in Object.FindObjectsByType<LiftPlatform>(FindObjectsInactive.Exclude,
-                     FindObjectsSortMode.None)) {
+        foreach (var platform in RoomParts.Active<LiftPlatform>()) {
             foreach (var component in platform.GetComponents<PlayMakerFSM>()) {
                 if (component.FsmName == LiftFsmName && GetFsmLift(component.Fsm) is FsmLift lift) {
                     lifts.Add(lift);

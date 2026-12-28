@@ -9,7 +9,6 @@ using SSMP.Networking.Packet.Update;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
-using Object = UnityEngine.Object;
 
 namespace SSMP.Game.Client;
 
@@ -306,9 +305,7 @@ internal partial class BossRoomCoop {
         var names = _heartRecordsToShow.ToList();
         _heartRecordsToShow.Clear();
 
-        foreach (var deactivator in Object.FindObjectsByType<DeactivateIfPlayerdataTrue>(
-                     FindObjectsInactive.Exclude, FindObjectsSortMode.None
-                 )) {
+        foreach (var deactivator in RoomParts.Active<DeactivateIfPlayerdataTrue>()) {
             if (!names.Contains(deactivator.boolName)) {
                 continue;
             }
@@ -321,9 +318,7 @@ internal partial class BossRoomCoop {
             }
         }
 
-        foreach (var activator in Object.FindObjectsByType<TestGameObjectActivator>(
-                     FindObjectsInactive.Exclude, FindObjectsSortMode.None
-                 )) {
+        foreach (var activator in RoomParts.Active<TestGameObjectActivator>()) {
             if (!activator.isActiveAndEnabled || ActivatorTest?.GetValue(activator) is not PlayerDataTest test ||
                 !TestsAny(test, names)) {
                 continue;

@@ -568,9 +568,7 @@ internal partial class CoopSave {
             return talkBoard;
         }
 
-        foreach (var board in UnityEngine.Object.FindObjectsByType<QuestBoardInteractable>(
-                     FindObjectsInactive.Exclude, FindObjectsSortMode.None
-                 )) {
+        foreach (var board in RoomParts.Active<QuestBoardInteractable>()) {
             if (board != null && (BoardItemBoardField?.GetValue(board) as QuestItemBoard) == itemBoard) {
                 return board;
             }

@@ -762,9 +762,7 @@ internal partial class CoopSave {
 
         string? nearest = null;
         var nearestDistance = float.MaxValue;
-        foreach (var door in UnityEngine.Object.FindObjectsByType<TransitionPoint>(
-                     FindObjectsInactive.Exclude, FindObjectsSortMode.None
-                 )) {
+        foreach (var door in RoomParts.Active<TransitionPoint>()) {
             if (door == null || door.gameObject.scene.name != scene || !GateExists(scene, door.gameObject.name)) {
                 continue;
             }
@@ -1056,9 +1054,7 @@ internal partial class CoopSave {
     /// Whether a race of the scene tracks the hero.
     /// </summary>
     private static bool IsRacing() {
-        foreach (var race in UnityEngine.Object.FindObjectsByType<SprintRaceController>(
-                     FindObjectsInactive.Exclude, FindObjectsSortMode.None
-                 )) {
+        foreach (var race in RoomParts.Active<SprintRaceController>()) {
             if (race != null && race.IsTracking) {
                 return true;
             }

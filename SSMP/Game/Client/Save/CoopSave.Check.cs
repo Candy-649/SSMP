@@ -949,9 +949,7 @@ internal partial class CoopSave {
             return;
         }
 
-        foreach (var item in UnityEngine.Object.FindObjectsByType<PersistentBoolItem>(
-                     UnityEngine.FindObjectsInactive.Include, UnityEngine.FindObjectsSortMode.None
-                 )) {
+        foreach (var item in RoomParts.All<PersistentBoolItem>()) {
             GetItemSceneAndId(item, out var scene, out var id);
             if (!keys.Contains(GetItemKey(scene, id))) {
                 continue;

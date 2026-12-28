@@ -471,8 +471,7 @@ internal partial class MinigameCoop {
 
         _gamesStale = false;
         var games = new List<Game>();
-        var fsms = Object.FindObjectsByType<PlayMakerFSM>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-        foreach (var fsm in fsms) {
+        foreach (var fsm in RoomParts.All<PlayMakerFSM>()) {
             if (fsm.Fsm == null) {
                 continue;
             }

@@ -6,7 +6,6 @@ using HutongGames.PlayMaker.Actions;
 using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
-using Object = UnityEngine.Object;
 
 namespace SSMP.Game.Client.Save;
 
@@ -87,7 +86,7 @@ internal partial class CoopSave {
         }
 
         // Switched off ones are left out: a thing that broke here already may switch itself off whole
-        foreach (var item in Object.FindObjectsByType<PersistentBoolItem>(FindObjectsSortMode.None)) {
+        foreach (var item in RoomParts.Active<PersistentBoolItem>()) {
             if (!item.gameObject.activeInHierarchy) {
                 continue;
             }

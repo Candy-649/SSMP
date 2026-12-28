@@ -311,9 +311,7 @@ internal class BenchCoop {
         // The loaded rooms stay as they are while the players are in them, but go into the save as reset: what is set
         // in them, like a creature that was killed, was saved again as the room was left, and was still so after the
         // rest whenever that game ran the room next
-        foreach (var item in UnityEngine.Object.FindObjectsByType<PersistentBoolItem>(
-                     FindObjectsInactive.Include, FindObjectsSortMode.None
-                 )) {
+        foreach (var item in RoomParts.All<PersistentBoolItem>()) {
             try {
                 // Not one that never started: it has nothing set yet, and an FSM it would read is not found
                 if (item.started && !item.dontSave && item.GetIsSemiPersistent() && item.GetCurrentValue()) {
@@ -325,9 +323,7 @@ internal class BenchCoop {
         }
 
         // So do the things that are saved with the blows they took, like a barrel
-        foreach (var item in UnityEngine.Object.FindObjectsByType<PersistentIntItem>(
-                     FindObjectsInactive.Include, FindObjectsSortMode.None
-                 )) {
+        foreach (var item in RoomParts.All<PersistentIntItem>()) {
             try {
                 if (item.started && !item.dontSave && item.GetIsSemiPersistent() && Save.CoopSave.IsStruck(item)) {
                     Save.CoopSave.LeaveOutOfSave(item);

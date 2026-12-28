@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Logger = SSMP.Logging.Logger;
-using Object = UnityEngine.Object;
 
 namespace SSMP.Game.Client.Save;
 
@@ -34,7 +33,7 @@ internal partial class CoopSave {
             return;
         }
 
-        foreach (var sequence in Object.FindObjectsByType<StateChangeSequence>(UnityEngine.FindObjectsSortMode.None)) {
+        foreach (var sequence in RoomParts.Active<StateChangeSequence>()) {
             if (SequenceCompleteBoolField.GetValue(sequence) is not string flag || !flags.Contains(flag) ||
                 SequenceStatesField.GetValue(sequence) is not Array states ||
                 SequenceValueField.GetValue(sequence) is not int value) {

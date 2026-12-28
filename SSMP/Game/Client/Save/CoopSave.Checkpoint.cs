@@ -449,8 +449,7 @@ internal partial class CoopSave {
     /// Finds the door with the given name, preferring one in the given scene, or null.
     /// </summary>
     private static TransitionPoint? FindDoor(string scene, string gate) {
-        var doors = UnityEngine.Object
-            .FindObjectsByType<TransitionPoint>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+        var doors = RoomParts.All<TransitionPoint>()
             .Where(point => point != null && point.gameObject.name == gate)
             .ToList();
         return doors.FirstOrDefault(point => point.gameObject.scene.name == scene) ?? doors.FirstOrDefault();

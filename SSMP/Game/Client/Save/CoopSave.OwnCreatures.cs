@@ -6051,18 +6051,16 @@ internal partial class CoopSave {
         }
 
         set = [];
-        foreach (var root in room.GetRootGameObjects()) {
-            foreach (var machine in root.GetComponentsInChildren<PlayMakerFSM>(true)) {
-                if (FindMachineKind(machine.gameObject, machine.FsmName) == null &&
-                    OwnCreatures.Owning(machine.gameObject) == null) {
-                    continue;
-                }
+        foreach (var machine in RoomParts.All<PlayMakerFSM>(room)) {
+            if (FindMachineKind(machine.gameObject, machine.FsmName) == null &&
+                OwnCreatures.Owning(machine.gameObject) == null) {
+                continue;
+            }
 
-                foreach (var each in StatesOf(machine)) {
-                    foreach (var action in each.Actions) {
-                        if (VariableSetOnAnother(action) is { } written && !MarksWhatItMakes(each, action)) {
-                            set.Add(written);
-                        }
+            foreach (var each in StatesOf(machine)) {
+                foreach (var action in each.Actions) {
+                    if (VariableSetOnAnother(action) is { } written && !MarksWhatItMakes(each, action)) {
+                        set.Add(written);
                     }
                 }
             }
@@ -6083,13 +6081,11 @@ internal partial class CoopSave {
         }
 
         set = [];
-        foreach (var root in room.GetRootGameObjects()) {
-            foreach (var machine in root.GetComponentsInChildren<PlayMakerFSM>(true)) {
-                foreach (var each in StatesOf(machine)) {
-                    foreach (var action in each.Actions) {
-                        if (VariableSetOnAnother(action) is { } written) {
-                            set.Add(written);
-                        }
+        foreach (var machine in RoomParts.All<PlayMakerFSM>(room)) {
+            foreach (var each in StatesOf(machine)) {
+                foreach (var action in each.Actions) {
+                    if (VariableSetOnAnother(action) is { } written) {
+                        set.Add(written);
                     }
                 }
             }

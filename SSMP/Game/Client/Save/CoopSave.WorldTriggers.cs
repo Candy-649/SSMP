@@ -325,9 +325,7 @@ internal partial class CoopSave {
         // Switched off ones too, since some of these switch themselves off as they end. In the order of the kinds, as
         // one can set off another where it is put
         var gone = new List<(PlayMakerFSM Machine, WorldTriggerKind Kind)>();
-        foreach (var machine in UnityEngine.Object.FindObjectsByType<PlayMakerFSM>(
-                     FindObjectsInactive.Include, FindObjectsSortMode.None
-                 )) {
+        foreach (var machine in RoomParts.All<PlayMakerFSM>()) {
             if (machine != null && FindGoneOffKind(machine) is { } kind) {
                 gone.Add((machine, kind));
             }
@@ -359,11 +357,11 @@ internal partial class CoopSave {
     /// <param name="player">The member who walked in.</param>
     private void SendDownDoorPlatesTo(ClientPlayerData player) {
         var doors = new HashSet<TempPressurePlate>();
-        foreach (var gate in UnityEngine.Object.FindObjectsByType<TempGate>(FindObjectsSortMode.None)) {
+        foreach (var gate in RoomParts.Active<TempGate>()) {
             doors.Add(gate.plate);
         }
 
-        foreach (var plate in UnityEngine.Object.FindObjectsByType<PressurePlateBase>(FindObjectsSortMode.None)) {
+        foreach (var plate in RoomParts.Active<PressurePlateBase>()) {
             var door = plate is PersistentPressurePlate || plate is TempPressurePlate temp && doors.Contains(temp);
             if (!door || plate.col.enabled || plate.player == plate.gameObject) {
                 continue;

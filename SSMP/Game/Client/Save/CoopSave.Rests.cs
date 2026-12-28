@@ -120,16 +120,12 @@ internal partial class CoopSave {
             sceneData.PersistentBools.SetValue(
                 new PersistentItemData<bool> { ID = id, SceneName = scene, Value = at != 0 }
             );
-            foreach (var dial in UnityEngine.Object.FindObjectsByType<DialDoorBridge>(
-                         FindObjectsInactive.Include, FindObjectsSortMode.None
-                     )) {
+            foreach (var dial in RoomParts.All<DialDoorBridge>()) {
                 PutIfNamed(dial, dial.persistent);
             }
         } else {
             sceneData.PersistentInts.SetValue(new PersistentItemData<int> { ID = id, SceneName = scene, Value = at });
-            foreach (var platform in UnityEngine.Object.FindObjectsByType<HitSlidePlatform>(
-                         FindObjectsInactive.Include, FindObjectsSortMode.None
-                     )) {
+            foreach (var platform in RoomParts.All<HitSlidePlatform>()) {
                 PutIfNamed(platform, platform.persistent);
             }
         }

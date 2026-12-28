@@ -71,12 +71,9 @@ internal static class CarryingFloor {
     /// it is the nearest.</param>
     /// <returns>Where it is, or null if this game does not have it.</returns>
     public static Transform? Find(uint carrierId, Vector3 near) {
-        return Object.FindObjectsByType<HeroPlatformStick>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+        return RoomParts.All<HeroPlatformStick>()
             .Select(floor => floor.transform)
-            .Concat(
-                Object.FindObjectsByType<Rigidbody2D>(FindObjectsInactive.Include, FindObjectsSortMode.None)
-                    .Select(cart => cart.transform)
-            )
+            .Concat(RoomParts.All<Rigidbody2D>().Select(cart => cart.transform))
             .Where(floor => IdOf(floor) == carrierId)
             .OrderByDescending(floor => floor.gameObject.activeInHierarchy)
             .ThenBy(floor => (floor.position - near).sqrMagnitude)

@@ -6,7 +6,6 @@ using SSMP.Util;
 using UnityEngine;
 using AnimationClip = SSMP.Animation.AnimationClip;
 using Logger = SSMP.Logging.Logger;
-using Object = UnityEngine.Object;
 
 namespace SSMP.Game.Client;
 
@@ -270,7 +269,7 @@ internal static class NeedolinRemoteAudio {
     /// <param name="loop">Whether the loop repeats.</param>
     /// <param name="syncSource">The audio source to keep the loop in time with, if any.</param>
     private static void GetLoop(Vector2 position, out AudioClip? clip, out bool loop, out AudioSource? syncSource) {
-        foreach (var loopOverride in Object.FindObjectsByType<OverrideNeedolinLoop>(FindObjectsSortMode.None)) {
+        foreach (var loopOverride in RoomParts.Active<OverrideNeedolinLoop>()) {
             if (!loopOverride.isActiveAndEnabled ||
                 OverrideHeroRangeField?.GetValue(loopOverride) is not TrackTriggerObjects heroRange ||
                 heroRange == null ||

@@ -432,8 +432,7 @@ internal partial class ArenaCoop {
             return;
         }
 
-        var battleScenes = Object.FindObjectsByType<BattleScene>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-        foreach (var battleScene in battleScenes) {
+        foreach (var battleScene in RoomParts.All<BattleScene>()) {
             var isOut = battleScene.gameObject.activeInHierarchy;
             if (IsCompleted(battleScene) && (isOut || IsInMemory(battleScene))) {
                 Send(GetState(battleScene).Path, BattleSceneStatus.AlreadyWon);
@@ -1070,8 +1069,7 @@ internal partial class ArenaCoop {
     /// fight, where its item lies, it would close that way for good, as it opens it again at the end of a fight.
     /// </summary>
     private static void TakeOverStarter(BattleScene battleScene) {
-        var fsms = Object.FindObjectsByType<PlayMakerFSM>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-        foreach (var fsm in fsms) {
+        foreach (var fsm in RoomParts.Active<PlayMakerFSM>()) {
             // A starter that isn't waiting for the button any more ran here, and changed the darkness itself
             var transitions = fsm.Fsm.ActiveState?.Transitions;
             if (transitions == null || !transitions.Any(transition => transition.EventName == InteractEvent)) {
@@ -1635,8 +1633,7 @@ internal partial class ArenaCoop {
             }
         }
 
-        var battleScenes = Object.FindObjectsByType<BattleScene>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-        foreach (var battleScene in battleScenes) {
+        foreach (var battleScene in RoomParts.All<BattleScene>()) {
             if (GetState(battleScene).Path == path) {
                 return battleScene;
             }

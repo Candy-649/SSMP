@@ -6,7 +6,6 @@ using SSMP.Ui;
 using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
-using Object = UnityEngine.Object;
 
 namespace SSMP.Game.Command.Client;
 
@@ -47,7 +46,7 @@ internal class MemoryCommand : IClientCommand, ICommandWithDescription {
     /// <returns>Whether the player was taken into a memory.</returns>
     private static bool GoIntoMemoryOfBeatenBoss() {
         var beaten = CoopSave.GetDefeatRecords();
-        foreach (var fsm in Object.FindObjectsByType<PlayMakerFSM>(FindObjectsSortMode.None)) {
+        foreach (var fsm in RoomParts.Active<PlayMakerFSM>()) {
             BeginSceneTransition? memory = null;
             var isBeaten = false;
             foreach (var state in fsm.FsmStates) {

@@ -7,7 +7,6 @@ using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
-using Object = UnityEngine.Object;
 
 namespace SSMP.Game.Client.Save;
 
@@ -50,7 +49,7 @@ internal partial class CoopHits {
     /// <param name="player">The member.</param>
     /// <param name="send">Sends an update of the save to them.</param>
     internal static void SendCartsTo(ClientPlayerData player, Action<CoopSaveUpdate> send) {
-        foreach (var body in Object.FindObjectsByType<Rigidbody2D>(FindObjectsSortMode.None)) {
+        foreach (var body in RoomParts.Active<Rigidbody2D>()) {
             if (!IsCart(body.gameObject)) {
                 continue;
             }
@@ -144,7 +143,7 @@ internal partial class CoopHits {
 
         // The side of a cart that a player runs into is a body of its own, which goes after the cart at any speed: it
         // went through all that was between the two places in one step, and took the player there along into the wall
-        var after = Object.FindObjectsByType<Rb2dFollowWithVelocity>(FindObjectsSortMode.None)
+        var after = RoomParts.Active<Rb2dFollowWithVelocity>()
             .Where(each => each.Target.IsChildOf(thing.transform)).Select(each => each.body).ToList();
         var parts = after.SelectMany(each => each.GetComponentsInChildren<Collider2D>())
             .Concat(thing.GetComponentsInChildren<Collider2D>()).ToList();

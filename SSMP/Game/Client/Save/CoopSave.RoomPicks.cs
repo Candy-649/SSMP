@@ -5,7 +5,6 @@ using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
-using Object = UnityEngine.Object;
 
 namespace SSMP.Game.Client.Save;
 
@@ -110,17 +109,17 @@ internal partial class CoopSave {
     /// was not told, kept it all through the visit, as the group never picks again there (review of 6db4406).
     /// </summary>
     private void SendRoomPicksTo(ClientPlayerData player) {
-        foreach (var piles in Object.FindObjectsByType<ActivateRandomObjectsPersistent>(FindObjectsSortMode.None)) {
+        foreach (var piles in RoomParts.Active<ActivateRandomObjectsPersistent>()) {
             TellRoomPick(piles.transform, ScenePath.Get(piles.transform), player);
         }
 
-        foreach (var group in Object.FindObjectsByType<ActivateRandomChild>(FindObjectsSortMode.None)) {
+        foreach (var group in RoomParts.Active<ActivateRandomChild>()) {
             if (HoldsOwnCreature(group.transform)) {
                 TellRoomPick(group.transform, ScenePath.Get(group.transform), player);
             }
         }
 
-        foreach (var test in Object.FindObjectsByType<TestGameObjectActivator>(FindObjectsSortMode.None)) {
+        foreach (var test in RoomParts.Active<TestGameObjectActivator>()) {
             if (HoldsAlly(test.transform)) {
                 TellRoomPick(test.transform, ScenePath.Get(test.transform), player);
             }

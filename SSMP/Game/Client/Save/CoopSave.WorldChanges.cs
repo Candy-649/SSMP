@@ -356,9 +356,7 @@ internal partial class CoopSave {
             return;
         }
 
-        foreach (var item in UnityEngine.Object.FindObjectsByType<PersistentBoolItem>(
-                     FindObjectsInactive.Include, FindObjectsSortMode.None
-                 )) {
+        foreach (var item in RoomParts.All<PersistentBoolItem>()) {
             GetItemSceneAndId(item, out var scene, out var id);
             var key = GetItemKey(scene, id);
 
@@ -464,9 +462,7 @@ internal partial class CoopSave {
             return collapsing;
         }
 
-        foreach (var item in UnityEngine.Object.FindObjectsByType<PersistentBoolItem>(
-                     FindObjectsInactive.Include, FindObjectsSortMode.None
-                 )) {
+        foreach (var item in RoomParts.All<PersistentBoolItem>()) {
             // An object that already collapsed here is switched off whole, and a switched off FSM runs nothing
             if (!item.gameObject.activeInHierarchy) {
                 continue;
@@ -520,7 +516,7 @@ internal partial class CoopSave {
     /// of the second that has to be explained.
     /// </summary>
     private static void SayWhatTheTrappedCreaturesAreDoing() {
-        foreach (var fsm in UnityEngine.Object.FindObjectsByType<PlayMakerFSM>(FindObjectsSortMode.None)) {
+        foreach (var fsm in RoomParts.Active<PlayMakerFSM>()) {
             if (!fsm.gameObject.name.StartsWith(TrappedCreatureNamePrefix, StringComparison.Ordinal)) {
                 continue;
             }

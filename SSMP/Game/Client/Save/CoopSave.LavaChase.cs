@@ -553,11 +553,8 @@ internal partial class CoopSave {
                 return;
             }
 
-            foreach (var fsm in Object.FindObjectsByType<PlayMakerFSM>(
-                         FindObjectsInactive.Include, FindObjectsSortMode.None
-                     )) {
-                if (fsm != null && (fsm.FsmName == RiseControlFsmName || RisingWater.Is(fsm)) &&
-                    fsm.gameObject.scene == scene) {
+            foreach (var fsm in RoomParts.All<PlayMakerFSM>(scene)) {
+                if (fsm.FsmName == RiseControlFsmName || RisingWater.Is(fsm)) {
                     _pendingLavaFsm = fsm;
                     break;
                 }

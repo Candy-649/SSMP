@@ -483,7 +483,7 @@ internal static class FigureBodyRules {
     /// and the state machines whose actions are given it, as they are written.
     /// </summary>
     private static void FindTrackerReaders() {
-        foreach (var behaviour in FindAll<MonoBehaviour>()) {
+        foreach (var behaviour in RoomParts.All<MonoBehaviour>()) {
             if (behaviour == null || behaviour is TrackTriggerObjects or PlayMakerFSM) {
                 continue;
             }
@@ -516,8 +516,8 @@ internal static class FigureBodyRules {
         // The actions of state machines that count or list who is in a tracker are given the object of the tracker,
         // their own or another
         var read = new HashSet<TrackTriggerObjects>();
-        foreach (var machine in FindAll<PlayMakerFSM>()) {
-            if (machine == null || machine.Fsm?.States is not { } states) {
+        foreach (var machine in RoomParts.All<PlayMakerFSM>()) {
+            if (machine.Fsm?.States is not { } states) {
                 continue;
             }
 
@@ -634,9 +634,6 @@ internal static class FigureBodyRules {
         TrackerFieldsByType[type] = fields;
         return fields;
     }
-
-    private static T[] FindAll<T>() where T : Object =>
-        Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None);
 
     /// <summary>
     /// Whether a state machine may hear the touches of the bodies: a checked mechanism (see <see cref="Fsms"/>), or one

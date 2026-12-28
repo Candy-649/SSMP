@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
-using Object = UnityEngine.Object;
 
 namespace SSMP.Game.Client;
 
@@ -159,8 +158,7 @@ internal partial class BossRoomCoop {
         }
 
         // The starts above all lie inside their arena where a scene has more than one
-        return Object.FindObjectsByType<BattleScene>(FindObjectsInactive.Include, FindObjectsSortMode.None)
-            .FirstOrDefault(arena => arena.gameObject.scene == gameObject.scene && !ArenaCoop.IsCompleted(arena));
+        return RoomParts.All<BattleScene>(gameObject.scene).FirstOrDefault(arena => !ArenaCoop.IsCompleted(arena));
     }
 
     /// <summary>

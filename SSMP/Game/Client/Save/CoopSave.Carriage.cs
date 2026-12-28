@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Reflection;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
-using Object = UnityEngine.Object;
 
 namespace SSMP.Game.Client.Save;
 
@@ -624,8 +623,7 @@ internal partial class CoopSave {
     /// Adds the carriages of the current room.
     /// </summary>
     private void AddRoomCarriages(List<SyncedLift> lifts) {
-        foreach (var lift in Object.FindObjectsByType<ManualLift>(FindObjectsInactive.Exclude,
-                     FindObjectsSortMode.None)) {
+        foreach (var lift in RoomParts.Active<ManualLift>()) {
             lifts.Add(GetCarriage(lift));
         }
     }

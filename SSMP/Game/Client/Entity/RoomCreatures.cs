@@ -5,7 +5,6 @@ using SSMP.Hooks;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
-using Object = UnityEngine.Object;
 
 namespace SSMP.Game.Client.Entity;
 
@@ -58,11 +57,10 @@ internal class RoomCreatures {
     /// </summary>
     /// <param name="scene">The scene of the room, or a part of it that was loaded later.</param>
     public void FindMakers(Scene scene) {
-        var fsms = Object.FindObjectsByType<PlayMakerFSM>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-        foreach (var fsm in fsms) {
+        foreach (var fsm in RoomParts.All<PlayMakerFSM>(scene)) {
             // An FSM on something that was never switched on is not set up yet, and PlayMaker complains about every
             // state it is asked for
-            if (fsm.gameObject.scene != scene || fsm.Fsm is not { Initialized: true }) {
+            if (fsm.Fsm is not { Initialized: true }) {
                 continue;
             }
 
@@ -78,14 +76,8 @@ internal class RoomCreatures {
         // The shell that a creature leaves behind when it dies, which lets out what lived inside it. A creature's
         // death is played out in both games, and so is its shell: each game's shell let out a creature of its own.
         // Each shell is made along with its creature, as the room starts, and makes what it lets out there and then
-        var shells = Object.FindObjectsByType<PreInstantiateGameObject>(
-            FindObjectsInactive.Include,
-            FindObjectsSortMode.None
-        );
-        foreach (var shell in shells) {
-            if (shell.gameObject.scene == scene) {
-                Find(shell.prefab, shell);
-            }
+        foreach (var shell in RoomParts.All<PreInstantiateGameObject>(scene)) {
+            Find(shell.prefab, shell);
         }
 
         // What a creature makes is its summon, and so is what its shell lets out (see OwnCreatures.MakesSummon,
