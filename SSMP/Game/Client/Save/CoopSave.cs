@@ -1289,8 +1289,10 @@ internal partial class CoopSave {
                 break;
             case CoopSaveUpdateKind.OwnCreature:
                 update.CameAt = Time.unscaledTime;
-                NoteStay(player, update);
-                OnOwnCreature(player, update);
+                if (NoteStay(player, update)) {
+                    OnOwnCreature(player, update);
+                }
+
                 break;
             case CoopSaveUpdateKind.QuestShopPicks:
                 OnQuestShopPicks(player, update);

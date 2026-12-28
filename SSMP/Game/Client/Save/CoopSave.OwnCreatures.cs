@@ -614,10 +614,13 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The state of the last step of each state machine of a creature that every game runs by itself that came from
-    /// each player's game, as the scene host's, and when it came here (see <see cref="NoteStay"/>), since that game
-    /// has run it (see <see cref="ForgetStepsCame"/>).
+    /// each player's game, as the scene host's, when it came here and its number there (see <see cref="NoteStay"/>),
+    /// since that game has run it (see <see cref="ForgetStepsCame"/>). By the player and not by their ID, which one
+    /// who comes back takes up again with numbers that begin anew.
     /// </summary>
-    private readonly Dictionary<(ushort Player, string Place, string Fsm), (string State, float At)> _stepsCame = new();
+    private readonly
+        Dictionary<(ClientPlayerData Player, string Place, string Fsm), (string State, float At, uint Order)>
+        _stepsCame = new();
 
     /// <summary>
     /// How long after a step of the scene host's came here, in seconds of real time, a state machine of a creature that
@@ -7870,19 +7873,40 @@ internal partial class CoopSave {
     /// Notes of a step of the scene host's that came here the step of its state machine that came before it, with how
     /// long after that it came: as long as the scene host's creature was in the state between them (see
     /// <see cref="StillOnItsWay"/>).
+    ///
+    /// One that was taken there before that one is let go of, unless the later one waits in the line of its creature,
+    /// where it goes in before it (see <see cref="PlaceInLine"/>): the creature here is past it, or gets to the later
+    /// one without it. A direct connection brings what was lost on its way after what went out later, where Steam's
+    /// brings all in order. Kept until the creature would get to it by itself, which it had already, it took a flyer
+    /// a second back (two test games, 12-28).
     /// </summary>
-    private void NoteStay(ClientPlayerData player, CoopSaveUpdate update) {
+    /// <returns>Whether the step still counts, as any other word does.</returns>
+    private bool NoteStay(ClientPlayerData player, CoopSaveUpdate update) {
         if (update.PartCount is not (0 or OwnToldPart or OwnStruckPart or OwnHostStruckPart)) {
-            return;
+            return true;
         }
 
-        var machine = (player.Id, update.ObjectPath, update.FsmName);
+        var machine = (player, update.ObjectPath, update.FsmName);
         if (_stepsCame.TryGetValue(machine, out var last)) {
+            if (update.Order < last.Order) {
+                if (OwnCreatures.Find(update.Scene, update.ObjectPath) is { } creature &&
+                    LineOf(creature) is { } line && PlaceInLine(line, player, update) < line.Steps.Count) {
+                    return true;
+                }
+
+                Logger.Info(
+                    $"[Own creatures] '{update.ObjectPath}' went to '{update.StateName}' of '{update.FsmName}' in " +
+                    $"{player.Username}'s game before it went to '{last.State}' there, which came first: let go of"
+                );
+                return false;
+            }
+
             update.LeftThere = last.State;
             update.StayedThere = update.CameAt - last.At;
         }
 
-        _stepsCame[machine] = (update.StateName, update.CameAt);
+        _stepsCame[machine] = (update.StateName, update.CameAt, update.Order);
+        return true;
     }
 
     /// <summary>
@@ -8520,7 +8544,7 @@ internal partial class CoopSave {
     /// 6.0 s for a step that it had not taken, and put it 19.0 to where the scene host's was (the user's log of 12-01,
     /// 20:10:32.898 to 38.949).
     /// </summary>
-    private static int OwnStepIndex(Fsm fsm, List<OwnStep> steps, CoopSaveUpdate update) {
+    private int OwnStepIndex(Fsm fsm, List<OwnStep> steps, CoopSaveUpdate update) {
         if (update.PartCount == OwnToldPart) {
             return steps.Count > 0 && steps[^1].State == update.StateName &&
                    SharedDice.SameRollsAtJoin(fsm, steps[^1].Counts, update.Amounts)
@@ -8528,8 +8552,16 @@ internal partial class CoopSave {
                 : -1;
         }
 
+        // While a step of that game's that it is to get to by itself still waits (see KeepOwnStep), it is behind that
+        // game, whose later steps are none that it took before that one came. A flyer that goes to and fro by the same
+        // states at both ends had turned round here just after it was handed over, as it had before that in the game
+        // that ran it from then on, which never told of it: the next turn there was taken for that one, the steps that
+        // waited went by, and as it seemed two seconds ahead it went slower, until each game had it at the other end,
+        // for 24 minutes (both logs of 12-27, 00:57:50)
+        var waitsSince = _keptOwnSteps.TryGetValue(fsm, out var kept) ? kept[0].Step.CameAt : float.NegativeInfinity;
         var index = steps.FindIndex(
-            step => step.State == update.StateName && SharedDice.SameRollsOf(fsm, step.Counts, update.Amounts)
+            step => step.At > waitsSince && step.State == update.StateName &&
+                    SharedDice.SameRollsOf(fsm, step.Counts, update.Amounts)
         );
 
         // One that it took on a way of its own from a blow came at another moment of its way here, after other rolls
