@@ -112,11 +112,11 @@ internal class PacketManager {
         UnpackPacketDataDict(packet.GetPacketData(), (id, data) => items.Add((id, data)));
         InMadeOrder(items, made => made.PlayerId);
         foreach (var (id, data) in items) {
-            // Which packet it came in, handed to whoever applies it. Positions are what this is for: an older one
-            // arriving after a newer one is visible on the screen, as the other player snapping backwards over ground
-            // they had already covered.
             if (data is PlayerUpdate playerUpdate) {
                 playerUpdate.ReceivedSequence = packet.Sequence;
+                if (packet.CameLate) {
+                    playerUpdate.LeaveOutPlace();
+                }
             }
 
             _clientUpdateRegistry.Execute(id, 0, data, InvokeClientHandler);
@@ -224,6 +224,10 @@ internal class PacketManager {
         UnpackPacketDataDict(packet.GetPacketData(), (packetId, data) => items.Add((packetId, data)));
         InMadeOrder(items, _ => id);
         foreach (var (packetId, data) in items) {
+            if (packet.CameLate && data is PlayerUpdate playerUpdate) {
+                playerUpdate.LeaveOutPlace();
+            }
+
             _serverUpdateRegistry.Execute(packetId, id, data, InvokeServerHandler);
         }
     }

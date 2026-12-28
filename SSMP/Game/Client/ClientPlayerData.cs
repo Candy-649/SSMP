@@ -57,6 +57,19 @@ internal class ClientPlayerData {
     private float _behind;
 
     /// <summary>
+    /// How many packets a position of this player covers: one if it came in the very next packet after the last
+    /// position taken, and more if those between were lost. Positions go in packets that are not sent again when they
+    /// are lost, and with every gap taken for a single packet, a position that had covered three packets' worth of
+    /// ground was read as having covered it in one, and all that the player was doing came out three times as fast.
+    /// </summary>
+    /// <param name="sequence">The sequence number of the packet that it came in.</param>
+    public int PacketsCovered(ushort sequence) {
+        var covered = _positionPacket is { } last ? (short) (sequence - last) : 1;
+        _positionPacket = sequence;
+        return Mathf.Clamp(covered, 1, MostPacketsCovered);
+    }
+
+    /// <summary>
     /// Notes that an update of this player came now.
     /// </summary>
     public void Hear() {
@@ -103,16 +116,17 @@ internal class ClientPlayerData {
     public GameObject? PlayerObject { get; set; }
 
     /// <summary>
-    /// Which positions of this player are newer than the one they are standing at. Kept for as long as they are
-    /// known, across rooms.
+    /// The sequence number of the packet that the last position of this player came in, or null before the first.
     /// </summary>
-    public PositionSequence PositionSequence => _positionSequence ??= new PositionSequence($"player {Username}");
+    private ushort? _positionPacket;
 
     /// <summary>
-    /// Backing field for <see cref="PositionSequence"/>, made when it is first asked for so that it can be named
-    /// after the player rather than before their name is known.
+    /// The most packets that a position is counted as covering. A speed is read out of it by them: counting too many
+    /// reads the player as slower than they are and leaves the figure trailing, and counting too few reads them as
+    /// faster and throws it ahead. Past a few packets the reading is worth nothing either way, and trailing is the side
+    /// to be wrong on.
     /// </summary>
-    private PositionSequence? _positionSequence;
+    private const int MostPacketsCovered = 8;
 
     /// <summary>
     /// The floor of this game that carries the player along (see <see cref="CarryingFloor"/>), or null while none does,

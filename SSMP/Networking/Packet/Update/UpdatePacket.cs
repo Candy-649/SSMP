@@ -16,6 +16,12 @@ internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TP
     public ushort Sequence { get; set; }
 
     /// <summary>
+    /// Whether this packet was taken in after one that its sender sent later (see UpdateManager.TakeInOrder), so that
+    /// where it says its player is was over by then (see PlayerUpdate.LeaveOutPlace).
+    /// </summary>
+    public bool CameLate { get; set; }
+
+    /// <summary>
     /// The acknowledgement number of this packet.
     /// </summary>
     public ushort Ack { get; set; }

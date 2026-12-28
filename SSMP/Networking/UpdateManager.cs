@@ -463,6 +463,17 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     private DateTime _lastArrival;
 
     /// <summary>
+    /// The sequence number of the newest packet taken in, or null before the first of a connection.
+    /// </summary>
+    private ushort? _newestTaken;
+
+    /// <summary>
+    /// How far the numbers of the packets taken in go back from <see cref="_newestTaken"/>, at most half of all numbers
+    /// there are, as those further back are the ones that come after it.
+    /// </summary>
+    private int _takenBackTo;
+
+    /// <summary>
     /// How many packets with reliable data that were taken in already arrived again, since it was last said.
     /// </summary>
     private int _arrivedAgain;
@@ -1368,7 +1379,8 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
     /// packet sent earlier waits for it, and the other side is asked for what is missing, which it sends again; one
     /// that was taken in already goes nowhere. What the packet says the other side took in lets go of what this side
     /// kept for sending again, and when the other side asks for what it has not taken in again, that is sent again.
-    /// A packet on a transport that this mod keeps reliable itself carries none of this and goes at once.
+    /// A packet on a transport that this mod keeps reliable itself carries none of this and goes at once. Each says
+    /// whether it comes after one that was sent later (see <see cref="ComesLate"/>).
     /// </summary>
     /// <param name="packet">The packet that arrived.</param>
     /// <typeparam name="TIncoming">The type of the incoming packet.</typeparam>
@@ -1379,6 +1391,7 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
         where TOtherPacketId : Enum {
         var inOrder = new List<TIncoming>();
         if (!NumbersReliable) {
+            packet.CameLate = ComesLate(packet.Sequence);
             inOrder.Add(packet);
             return inOrder;
         }
@@ -1436,7 +1449,34 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
 
         // Nothing of a packet that could not be read is handled; its number was taken in all the same
         inOrder.RemoveAll(taken => taken.OnlyHeadersRead);
+        foreach (var taken in inOrder) {
+            taken.CameLate = ComesLate(taken.Sequence);
+        }
+
         return inOrder;
+    }
+
+    /// <summary>
+    /// Whether a packet that is taken in now was sent before one that was taken in already: a transport overtook it, or
+    /// it waited for one sent earlier, or was sent again. Not one numbered before the first that was taken in, after
+    /// which the numbers start over: a server makes a new connection of whatever arrives from someone it does not know,
+    /// also of a last packet of the one that they just ended, whose numbers have nothing to do with the new ones.
+    /// </summary>
+    /// <param name="sequence">The sequence number of the packet.</param>
+    private bool ComesLate(ushort sequence) {
+        if (_newestTaken is { } newest) {
+            var before = (ushort) (newest - sequence);
+            if (before <= _takenBackTo) {
+                return true;
+            }
+
+            _takenBackTo = before > short.MaxValue
+                ? System.Math.Min(_takenBackTo + (ushort) (sequence - newest), short.MaxValue)
+                : 0;
+        }
+
+        _newestTaken = sequence;
+        return false;
     }
 
     /// <summary>
@@ -1827,6 +1867,8 @@ internal abstract class UpdateManager<TOutgoing, TPacketId>
             Array.Clear(_sentAt, 0, SentAtKept);
             _seenSentAtMs = 0;
             _seenNewAt = 0;
+            _newestTaken = null;
+            _takenBackTo = 0;
 
             _rttTracker?.Reset();
 

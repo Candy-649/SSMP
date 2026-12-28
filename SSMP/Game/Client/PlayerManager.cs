@@ -445,12 +445,7 @@ internal class PlayerManager {
             return;
         }
 
-        // An older position arriving after a newer one is thrown away, or the player is put back over ground they
-        // have already covered
-        if (!playerData.PositionSequence.Accepts(sequence, out var packetsCovered)) {
-            return;
-        }
-
+        var packetsCovered = playerData.PacketsCovered(sequence);
         var playerContainer = playerData.PlayerContainer;
         if (playerContainer) {
             var unityPosition = new Vector3(position.X, position.Y);

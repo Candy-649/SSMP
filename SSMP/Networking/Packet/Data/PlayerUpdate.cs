@@ -30,9 +30,8 @@ internal class PlayerUpdate : GenericClientData {
     public uint? Carrier { get; private set; }
 
     /// <summary>
-    /// The sequence number of the packet this arrived in, filled in on reading rather than sent: it belongs to the
-    /// packet that carried it, and is kept here so that whoever applies the position can tell a newer one from an
-    /// older one on a transport that does not order what it carries.
+    /// The sequence number of the packet this arrived in, filled in on reading rather than sent: by it, whoever applies
+    /// the position tells how many packets it covers.
     /// </summary>
     public ushort ReceivedSequence { get; set; }
 
@@ -94,6 +93,24 @@ internal class PlayerUpdate : GenericClientData {
 
         IsReliable = false;
         DropReliableDataIfNewerExists = false;
+    }
+
+    /// <summary>
+    /// The kinds of update that say where the player is and which way they face.
+    /// </summary>
+    private static readonly PlayerUpdateType[] PlaceTypes = [
+        PlayerUpdateType.Position, PlayerUpdateType.OnCarrier, PlayerUpdateType.Scale, PlayerUpdateType.MapPosition
+    ];
+
+    /// <summary>
+    /// Leaves out where the player is and which way they face, of an update that is taken in after one that they sent
+    /// later (see UpdatePacket.CameLate). Taken as it came, the place of a packet that was sent again after a stall of
+    /// the network put the figure back to where the player had been 20 s before, up to 76 away, five times in 4 s
+    /// (the logs of 12-28, 00:46:40); and a server that took it passed it on to the others in a packet of its own, in
+    /// which nothing told them that it was old.
+    /// </summary>
+    public void LeaveOutPlace() {
+        UpdateTypes.ExceptWith(PlaceTypes);
     }
 
     /// <summary>
