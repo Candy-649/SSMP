@@ -1389,6 +1389,7 @@ internal partial class CoopSave {
 
         if (setHere != null) {
             FinishLoadedShrines(setHere);
+            PartSteps.Run("give the achievements of a member's deed", () => GiveFlagAchievements(setHere));
         }
 
         return changed;

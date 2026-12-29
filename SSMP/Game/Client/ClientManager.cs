@@ -589,6 +589,7 @@ internal class ClientManager {
         _commandManager.RegisterCommand(new CoopSaveCommand(_coopSave));
         _commandManager.RegisterCommand(new CopyCommand(_coopSave));
         _commandManager.RegisterCommand(new DeleteCommand(_coopSave));
+        _commandManager.RegisterCommand(new AchievementsCommand(_coopSave));
         _commandManager.RegisterCommand(new CurseCommand());
         _commandManager.RegisterCommand(new QuitCommand(_uiManager));
 

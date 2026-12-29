@@ -302,6 +302,10 @@ internal partial class CoopSave {
         }
 
         playerData.QuestCompletionData.SetData(name, next);
+        if (next.IsCompleted && !wish.IsCompleted) {
+            PartSteps.Run("give the achievement of a member's wish", () => GiveWishAchievements(name));
+        }
+
         return true;
     }
 
