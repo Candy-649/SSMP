@@ -174,6 +174,14 @@ internal class HeroDust : AnimationEffect, ILook {
     /// </summary>
     private static void OnHardLanding(Action<HeroController> orig, HeroController self) {
         orig(self);
+        TellHardLanding();
+    }
+
+    /// <summary>
+    /// Tells the other players that the local hero raises the dust of a hard landing. The bind of the Shaman crest does
+    /// too as it comes down, by its state machine, and nothing of that burst showed on their character.
+    /// </summary>
+    public static void TellHardLanding() {
         Send([(byte) Kind.HardLand, (byte) PlayerData.instance.environmentType]);
     }
 
@@ -187,7 +195,7 @@ internal class HeroDust : AnimationEffect, ILook {
         if (prefab == hero.softLandingEffectPrefab) {
             Send([(byte) Kind.SoftLand, (byte) PlayerData.instance.environmentType]);
         } else if (prefab == hero.hardLandingEffectPrefab) {
-            Send([(byte) Kind.HardLand, (byte) PlayerData.instance.environmentType]);
+            TellHardLanding();
         }
     }
 

@@ -770,6 +770,7 @@ internal class AnimationManager {
         { AnimationClip.WitchTentacles, BindBurst.Instance },
         { AnimationClip.WitchLash, WitchLash.Instance },
         { AnimationClip.WitchHeal, WitchHeal.Instance },
+        { AnimationClip.SlashFlightEnd, SlashFlight.Instance },
         { AnimationClip.WandererRecoilStabSlash, new Slash(SlashBase.SlashType.RecoilStab) },
         { AnimationClip.ShamanCancel, new Bind { BindState = Bind.State.ShamanCancel } },
         { AnimationClip.BindInterrupt, BindInterrupt.Instance },
@@ -1830,6 +1831,7 @@ internal class AnimationManager {
         KnightSounds.Watch(effectInfo => SendSubAnimation(AnimationClip.KnightSound, effectInfo));
         WitchLash.Watch(hc, effectInfo => SendSubAnimation(AnimationClip.WitchLash, effectInfo));
         WitchHeal.Watch(effectInfo => SendSubAnimation(AnimationClip.WitchHeal, effectInfo));
+        SlashFlight.Watch(effectInfo => SendSubAnimation(AnimationClip.SlashFlightEnd, effectInfo));
         BeamShot.Watch(hc, OnToolMessage);
 
         // The stab that the Wanderer crest may follow the bounce of its dash attack with: its slash is said as the game
@@ -1853,6 +1855,12 @@ internal class AnimationManager {
         
             var shamanCancel = bindFsm.GetState("Shaman Air Cancel");
             FsmStateActionInjector.Inject(shamanCancel, OnShamanCancel);
+
+            FsmStateActionInjector.Inject(
+                bindFsm.GetState("Shaman Impact"),
+                _ => HeroDust.TellHardLanding(),
+                name: "Shaman Impact"
+            );
 
             var bindInterrupt = bindFsm.GetState("Remove Silk?");
             FsmStateActionInjector.Inject(bindInterrupt, OnBindInterrupt, 2);

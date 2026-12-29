@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using GlobalSettings;
 using SSMP.Animation.Effects.Tools;
@@ -227,7 +226,7 @@ internal abstract class SlashBase : ParryableEffect {
                 }
             }
             
-            PlayNailSlashTravel(slashObj, longclaw, slashParent);
+            FlyingSlash.Add(slashObj, playerObject, longclaw, slashParent);
         } else {
             // This method is in the else for the Shaman crest check, because Shaman crest handles Longclaw differently
             ApplyLongclawMultiplier(longclaw, type, slashObj, scale, longScale);
@@ -457,75 +456,6 @@ internal abstract class SlashBase : ParryableEffect {
         }
 
         return gameObj.GetComponent<NailSlash>();
-    }
-
-    /// <summary>
-    /// Play the nail slash travel animation that is used for the movement of the nail slash when having the Shaman
-    /// crest equipped. This is a coroutine that mimics a lot of the functionality of the NailSlashTravel class, but
-    /// leaves out recoil and other player impacting behaviour.
-    /// </summary>
-    /// <param name="slashObj">The base slash object that should have the NailSlashTravel component.</param>
-    /// <param name="longclaw">Whether Longclaw is equipped and thus the Nail Slash should travel further.</param>
-    /// <param name="slashParent">The slash parent, so we can destroy it later. Or null, if we should destroy the
-    /// <paramref name="slashObj"/> instead.</param>
-    public static void PlayNailSlashTravel(GameObject slashObj, bool longclaw, GameObject? slashParent = null) {
-        MonoBehaviourUtil.Instance.StartCoroutine(Play());
-        return;
-
-        IEnumerator Play() {
-            var travelComp = slashObj.GetComponent<NailSlashTravel>();
-
-            // Remove the callback from the DamageEnemies class, because it causes errors for remote player attacks
-            slashObj.GetComponent<DamageEnemies>().HitResponded -= travelComp.OnDamaged;
-
-            travelComp.hasStarted = true;
-
-            if (travelComp.particles) {
-                travelComp.particles.Play(true);
-            }
-
-            yield return null;
-
-            var transform = travelComp.transform;
-            var worldPos = (Vector2) transform.position;
-
-            if (travelComp.distanceFiller) {
-                travelComp.distanceFiller.gameObject.SetActive(true);
-            }
-
-            travelComp.SetThunkerActive(true);
-
-            for (var elapsed = 0f; elapsed < travelComp.travelDuration; elapsed += Time.deltaTime) {
-                travelComp.elapsedT = elapsed / travelComp.travelDuration;
-
-                // setPosition action in NailSlashTravel.cs
-                var self = travelComp.travelDistance.MultiplyElements(
-                    new Vector2(Mathf.Sign(transform.lossyScale.x), 1f)
-                );
-                if (longclaw) {
-                    self = self.MultiplyElements(Gameplay.LongNeedleMultiplier);
-                }
-
-                var num = travelComp.travelCurve.Evaluate(travelComp.elapsedT);
-
-                transform.SetPosition2D(worldPos + self * num);
-
-                if (travelComp.distanceFiller) {
-                    var newXScale = Mathf.Abs(self.x) * num;
-                    travelComp.distanceFiller.SetScaleX(newXScale);
-                    travelComp.distanceFiller.SetLocalPositionX(newXScale * 0.5f);
-                }
-
-                yield return null;
-            }
-
-            // TODO: this is a bit of a hack, but we only want to destroy the slash parent once the particles are done
-            while (travelComp.particles && travelComp.particles.isPlaying) {
-                yield return new WaitForSeconds(0.5f);
-            }
-
-            Object.Destroy(slashParent == null ? slashObj : slashParent);
-        }
     }
 
     /// <summary>

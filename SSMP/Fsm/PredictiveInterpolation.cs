@@ -252,6 +252,9 @@ internal class PredictiveInterpolation : MonoBehaviour {
     /// </summary>
     private bool _stands;
 
+    /// <inheritdoc cref="_stands"/>
+    internal bool Stands => _stands;
+
     // Visual Offsets
     private Vector3 _visualOffset;
     private Vector3 _visualOffsetVelocity;

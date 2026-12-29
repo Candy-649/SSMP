@@ -831,6 +831,11 @@ internal enum AnimationClip {
     WitchHeal,
 
     /// <summary>
+    /// The end of the flight of a slash of the Shaman crest at what it met (see Effects.SlashFlight)
+    /// </summary>
+    SlashFlightEnd,
+
+    /// <summary>
     /// The bounce of the Wanderer crest's dash attack off what it struck (the hero's 'Sprint' FSM, "Attack Recoil")
     /// </summary>
     WandererDashRecoil,

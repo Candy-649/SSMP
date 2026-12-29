@@ -7,10 +7,11 @@ namespace SSMP.Animation.Effects;
 
 /// <summary>
 /// The particles on the hero that the game starts and stops without switching anything on or off, like the smoke of a
-/// shot or the spatter of a syringe, for the tools that show them, and the dust of sliding down a wall. Each is watched
-/// on the local hero, and a copy of it on the character of the player it belongs to starts and stops with it. Which of
-/// them give off is a look of the player, said with every update of theirs while any does (see <see cref="ILook"/>), so
-/// a copy stops giving off with the first update that no longer says it does.
+/// shot or the spatter of a syringe, for the tools that show them, the dust of sliding down a wall and of dashing up
+/// one, and the lights that gather around a hero who binds. Each is watched on the local hero, and a copy of it on the
+/// character of the player it belongs to starts and stops with it. Which of them give off is a look of the player, said
+/// with every update of theirs while any does (see <see cref="ILook"/>), so a copy stops giving off with the first
+/// update that no longer says it does.
 /// </summary>
 internal class HeroChildParticles : ILook {
     /// <summary>
@@ -32,7 +33,9 @@ internal class HeroChildParticles : ILook {
         "Tool Effects/Pt Extract M",
         "Tool Effects/Pt Extract B",
         "Tool Effects/Pt Extract Swamp",
-        "Effects/Wallslide Dust"
+        "Effects/Wallslide Dust",
+        "Effects/WallScramble Dust",
+        "Bind Effects/Pt Charge"
     ];
 
     /// <summary>

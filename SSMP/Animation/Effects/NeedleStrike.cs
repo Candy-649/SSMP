@@ -384,10 +384,13 @@ internal class NeedleStrike : DamageAnimationEffect {
 
             ModifyDamagingSlashObject(strikeObj.FindGameObjectInChildren("damager"), damage);
 
+            // What stops it at a wall asks its own hero which way they strike. Their game says where it stopped
+            Object.DestroyImmediate(strikeObj.FindGameObjectInChildren("Terrain Thunker"));
+
             AnimationUtil.ExecuteActionAfterDelay(() => {
                 strikeObj.SetActive(true);
 
-                SlashBase.PlayNailSlashTravel(strikeObj, slashEffects.Contains(SlashBase.SlashEffect.Longclaw));
+                FlyingSlash.Add(strikeObj, playerObject, slashEffects.Contains(SlashBase.SlashEffect.Longclaw));
             }, 0.2f);
 
             strikeObj.DestroyAfterTime(5f);
