@@ -458,7 +458,7 @@ internal static class ToolCopies {
     /// <summary>
     /// The spawn method of the pool that all others end in.
     /// </summary>
-    private delegate GameObject SpawnMethod(
+    internal delegate GameObject SpawnMethod(
         GameObject prefab,
         Transform parent,
         Vector3 position,

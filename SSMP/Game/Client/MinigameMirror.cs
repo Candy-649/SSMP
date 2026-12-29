@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
+using SSMP.Animation.Effects;
 using SSMP.Util;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -15,16 +17,25 @@ namespace SSMP.Game.Client;
 /// the game of the player who plays it alone, so a player who watches would otherwise see them jump at nothing.
 ///
 /// What is sent is what the round's place in the room draws (see <see cref="PersonalPlaces"/>): every part of it that
-/// draws a sprite, by the number it has in every game, with where it is, how it is turned and sized, which sprite it
-/// draws and in which colour; and the things that the place throws out from the pools of the game while the round goes
-/// on, like what is thrown at the player, by their name. With it goes where the camera of the player who plays is.
-/// The watching game draws each of them with a figure of its own, made from its own part with the same number or its
-/// own thing with the same name, with nothing on it but what draws it, puts its camera where the player's is, and
-/// hides its own parts of the place for as long as it watches (see <see cref="ViewedParts"/>).
+/// draws a sprite or gives off particles, by the number it has in every game, with where it is, how it is turned and
+/// sized, which sprite it draws, in which colour and flash, or how it gives off its particles; and the same of the
+/// parts of the things that the place throws out from the pools of the game while the round goes on, like what is
+/// thrown at the player, by the name of the thing. With it goes where the camera of the player who plays is. The
+/// watching game draws each of them with a figure of its own, made from its own part with the same number or its own
+/// thing with the same name, with nothing on it but what draws it, puts its camera where the player's is, and hides its
+/// own parts of the place for as long as it watches (see <see cref="ViewedParts"/>).
+///
+/// What a strike or a splash lets out flies off by itself, like the drops of the water, a dozen at a time: the watching
+/// game is told once how each goes, and lets out one of its own that goes the same way (see <see cref="AddLetOut"/>).
+///
+/// Before, only sprites were shown: the fleas that had drunk of the festival's brew flew about without what tells them
+/// from the others, their flash and the bubbles that they leave behind, a hit on one was not to be seen, and a platform
+/// stood still that shakes before it goes down (the user, 12-29).
 ///
 /// It is sent many times a second the way the animations of a player go, which only reach the players in the same room
 /// and may be lost on the way: only what changed since the last time is sent, and the whole picture once a second, so
-/// a lost piece is put right soon. Nothing is sent while nobody watches.
+/// a lost piece is put right soon. The spark that a hit strikes on a part is over too soon for that: it is told once,
+/// and the watching game strikes one of its own there. Nothing is sent while nobody watches.
 /// </summary>
 internal sealed class MinigameMirror {
     /// <summary>
@@ -45,7 +56,7 @@ internal sealed class MinigameMirror {
     /// <summary>
     /// The first byte of every piece, which changes whenever the way they are written does.
     /// </summary>
-    private const byte PieceVersion = 1;
+    private const byte PieceVersion = 2;
 
     /// <summary>
     /// A piece with the names of the sheets that sprites are drawn from.
@@ -56,6 +67,34 @@ internal sealed class MinigameMirror {
     /// A piece with what parts draw.
     /// </summary>
     private const byte PartsPiece = 2;
+
+    /// <summary>
+    /// A piece with a spark that a hit struck on a part: its version and kind, the place, the number of the part (2),
+    /// where it is (12) and how it is turned (2).
+    /// </summary>
+    private const byte SparkPiece = 3;
+
+    /// <summary>
+    /// The length of a piece with a spark.
+    /// </summary>
+    private const int SparkLength = 19;
+
+    /// <summary>
+    /// A piece with things of one name that flew off at a strike or a splash: its version and kind, the place, how long
+    /// the name is and the name, and then of each thing where it is (12), how it is turned (2), how large it is (4) and
+    /// how fast it goes (4).
+    /// </summary>
+    private const byte FlungPiece = 4;
+
+    /// <summary>
+    /// The length of the head of a piece with things that flew off, without the name.
+    /// </summary>
+    private const int FlungHead = 4;
+
+    /// <summary>
+    /// How much a piece says of each thing that flew off.
+    /// </summary>
+    private const int FlungLength = 22;
 
     /// <summary>
     /// The flag of a parts piece that is part of the whole picture.
@@ -75,9 +114,14 @@ internal sealed class MinigameMirror {
     private const int ThrownBit = 0x8000;
 
     /// <summary>
-    /// How many of the things that the place threw out are kept track of at once.
+    /// The bit of the number of a part of the place that says how far it shakes, with all that is under it.
     /// </summary>
-    private const int MostThrown = 64;
+    private const int ShakeBit = 0x4000;
+
+    /// <summary>
+    /// How many parts of things that the place threw out are kept track of at once.
+    /// </summary>
+    private const int MostThrown = 128;
 
     /// <summary>
     /// How long a thing that the place threw out stays tracked after it was put away, in seconds.
@@ -85,11 +129,13 @@ internal sealed class MinigameMirror {
     private const float ThrownGoneAfter = 1f;
 
     /// <summary>
-    /// The fields of a part in a piece: that it shows at all, where it is, how it is turned, how large, which sprite it
-    /// draws, in which colour, and for a thing that the place threw out, its name.
+    /// The fields of a part in a piece: the flash of its sprite, where it is, how it is turned, how large, which sprite
+    /// it draws, in which colour, for a part of a thing that the place threw out, the name of that thing and which part
+    /// it is, and how it gives off its particles. A part with none of them no longer shows. How far one shakes goes as
+    /// its size (see <see cref="ShakeBit"/>).
     /// </summary>
-    private const byte ShownField = 1, PlaceField = 2, TurnField = 4, SizeField = 8, SpriteField = 16,
-        ColorField = 32, NameField = 64;
+    private const byte FlashField = 1, PlaceField = 2, TurnField = 4, SizeField = 8, SpriteField = 16,
+        ColorField = 32, NameField = 64, ParticlesField = 128;
 
     /// <summary>
     /// The sprite of a part that draws with a sprite of Unity's own, which is found by its name.
@@ -149,13 +195,23 @@ internal sealed class MinigameMirror {
     private readonly List<Drawn> _sendParts = [];
 
     /// <summary>
-    /// The things that the place threw out in the round that the local player plays, whether or not anyone watched yet:
-    /// one who begins to watch sees those that are out, too.
+    /// What of the place that is sent sparks as it is struck, each with what tells the watching games of it.
+    /// </summary>
+    private readonly List<(TinkEffect Tink, TinkEffect.TinkEffectSpawnEvent Tell)> _sparking = [];
+
+    /// <summary>
+    /// The parts of the things that the place threw out in the round that the local player plays, whether or not anyone
+    /// watched yet: one who begins to watch sees those that are out, too.
     /// </summary>
     private readonly List<Drawn> _thrown = [];
 
     /// <summary>
-    /// The number that the next thing thrown out gets.
+    /// The things that flew off at a strike or a splash since the picture was last sent, each with its name.
+    /// </summary>
+    private readonly List<(GameObject Thing, string Name)> _flung = [];
+
+    /// <summary>
+    /// The number that the next part of a thing thrown out gets.
     /// </summary>
     private int _nextThrownNumber;
 
@@ -221,15 +277,29 @@ internal sealed class MinigameMirror {
     private readonly List<int> _entryStarts = [];
 
     /// <summary>
-    /// A part, or a thing thrown out, that may draw, with what it draws with and what was last sent of it.
+    /// A part of the place, or of a thing thrown out, that may draw, with what it draws with and what was last sent of
+    /// it.
     /// </summary>
     private sealed class Drawn {
         public GameObject? Object;
         public Renderer? Renderer;
         public tk2dBaseSprite? Tk;
         public SpriteRenderer? Sprite;
+        public ParticleSystem? Particles;
+        public LastingPiece? Lasting;
+
+        /// <summary>
+        /// What has the part shake, for how far it does rather than what it draws.
+        /// </summary>
+        public JitterSelf? Shaking;
         public int Number;
+
+        /// <summary>
+        /// The thing thrown out that it is a part of, by its name in every game, and which part of it.
+        /// </summary>
+        public GameObject? Thing;
         public string? Name;
+        public byte Part;
         public bool Said;
         public Look Sent;
         public float PutAwayAt = -1f;
@@ -247,6 +317,16 @@ internal sealed class MinigameMirror {
         public byte Sheet;
         public ushort Sprite;
         public Color32 Color;
+        public Color32 Flash;
+
+        /// <summary>
+        /// How it gives off its particles (see <see cref="LastingPiece"/>), and how it leans, as many that do face into
+        /// the room.
+        /// </summary>
+        public byte Starts;
+        public ushort Strength;
+        public ushort LeanX;
+        public ushort LeanY;
     }
 
     /// <summary>
@@ -262,6 +342,14 @@ internal sealed class MinigameMirror {
     public void StopSending() {
         _sendPlace = -1;
         _sendParts.Clear();
+        foreach (var (tink, tell) in _sparking) {
+            if (tink != null) {
+                tink.OnSpawnedTink -= tell;
+            }
+        }
+
+        _sparking.Clear();
+        _flung.Clear();
         _sheetNumbers.Clear();
         _sheetNames.Clear();
         _sheetNumberOf.Clear();
@@ -286,33 +374,71 @@ internal sealed class MinigameMirror {
     /// Takes a thing that the place threw out from the pools of the game, to be sent with the place while it shows.
     /// </summary>
     /// <param name="thing">The thing.</param>
-    public void AddThrown(GameObject thing) {
+    /// <param name="original">What the pool made it from. Its parts go by their number in this, which is the same in
+    /// every game: a thing that was thrown out before has lost some since, like what played its sounds.</param>
+    public void AddThrown(GameObject thing, GameObject original) {
+        var isKnown = false;
         foreach (var known in _thrown) {
-            if (known.Object == thing) {
+            if (known.Thing == thing) {
                 // The same thing thrown again is a new thing for the watching game, which may still show the last one
                 known.Number = TakeThrownNumber();
                 known.Said = false;
                 known.PutAwayAt = -1f;
-                return;
+                isKnown = true;
             }
+        }
+
+        if (isKnown) {
+            return;
         }
 
         // While nobody watches, those that were put away stay on the list
         if (_thrown.Count >= MostThrown) {
-            _thrown.RemoveAll(each => each.Object == null || !each.Object.activeSelf);
-            if (_thrown.Count >= MostThrown) {
-                return;
+            _thrown.RemoveAll(each => each.Thing == null || !each.Thing.activeSelf);
+        }
+
+        var name = NameOf(original);
+        var parts = original.GetComponentsInChildren<Transform>(true);
+        for (var part = 0; part < parts.Length && part <= byte.MaxValue && _thrown.Count < MostThrown; part++) {
+            if (HeroCopies.SamePart(parts[part], original.transform, thing.transform) is not { } own) {
+                continue;
+            }
+
+            var drawn = Describe(own.gameObject);
+            if (drawn.Renderer != null) {
+                drawn.Number = TakeThrownNumber();
+                drawn.Thing = thing;
+                drawn.Name = name;
+                drawn.Part = (byte) part;
+                _thrown.Add(drawn);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Takes a thing that the game let out at something of the round, as that was struck or splashed: one with a body
+    /// flies off by itself, and any other is sent with the place while it shows.
+    /// </summary>
+    /// <inheritdoc cref="AddThrown"/>
+    public void AddLetOut(GameObject thing, GameObject original) {
+        if (!thing.TryGetComponent<Rigidbody2D>(out _)) {
+            AddThrown(thing, original);
+        } else if (IsSending) {
+            _flung.Add((thing, NameOf(original)));
+        }
+    }
+
+    /// <summary>
+    /// Whether something is a thing that the place threw out, or a part of one.
+    /// </summary>
+    public bool IsThrown(Transform thing) {
+        foreach (var known in _thrown) {
+            if (known.Thing != null && thing.IsChildOf(known.Thing.transform)) {
+                return true;
             }
         }
 
-        var drawn = Describe(thing);
-        if (drawn.Renderer == null) {
-            return;
-        }
-
-        drawn.Number = TakeThrownNumber();
-        drawn.Name = NameOf(thing);
-        _thrown.Add(drawn);
+        return false;
     }
 
     /// <summary>
@@ -334,12 +460,25 @@ internal sealed class MinigameMirror {
             _sendPlace = place;
             _sendPartCount = parts.Count;
             for (var number = 0; number < parts.Count; number++) {
-                if (parts[number] is { } part && part != null && part.layer != OverTheRoomLayer) {
-                    var drawn = Describe(part);
-                    if (drawn.Renderer != null) {
-                        drawn.Number = number;
-                        _sendParts.Add(drawn);
-                    }
+                if (parts[number] is not { } part || part == null) {
+                    continue;
+                }
+
+                var drawn = Describe(part);
+                if (drawn.Renderer != null && part.layer != OverTheRoomLayer) {
+                    drawn.Number = number;
+                    _sendParts.Add(drawn);
+                }
+
+                if (part.TryGetComponent<JitterSelf>(out var shaking) && ShakesUnseen(shaking)) {
+                    _sendParts.Add(new Drawn { Object = part, Shaking = shaking, Number = ShakeBit | number });
+                }
+
+                if (part.TryGetComponent<TinkEffect>(out var tink)) {
+                    var struck = (ushort) number;
+                    TinkEffect.TinkEffectSpawnEvent tell = (at, turn) => send(WriteSpark(struck, at, turn));
+                    tink.OnSpawnedTink += tell;
+                    _sparking.Add((tink, tell));
                 }
             }
 
@@ -372,8 +511,8 @@ internal sealed class MinigameMirror {
             WriteIfChanged(drawn, whole);
 
             // A thing that was put away a while ago is forgotten, once the watching game was told so
-            if (drawn.Object == null ||
-                !drawn.Sent.Shown && drawn.PutAwayAt >= 0f && now - drawn.PutAwayAt > ThrownGoneAfter) {
+            if (drawn.Thing == null || !drawn.Thing.activeInHierarchy && !drawn.Sent.Shown &&
+                drawn.PutAwayAt >= 0f && now - drawn.PutAwayAt > ThrownGoneAfter) {
                 _thrown.RemoveAt(index);
             }
         }
@@ -383,11 +522,28 @@ internal sealed class MinigameMirror {
             SendNames(send);
         }
 
+        SendFlung(send);
         SendParts(whole, camera, send);
     }
 
     /// <summary>
-    /// Takes the next number for a thing thrown out.
+    /// The piece that tells of a spark on a part.
+    /// </summary>
+    private byte[] WriteSpark(ushort number, Vector3 at, Quaternion turn) {
+        var piece = new byte[SparkLength];
+        piece[0] = PieceVersion;
+        piece[1] = SparkPiece;
+        piece[2] = (byte) _sendPlace;
+        WriteUShortInto(piece, 3, number);
+        WriteFloatInto(piece, 5, at.x);
+        WriteFloatInto(piece, 9, at.y);
+        WriteFloatInto(piece, 13, at.z);
+        WriteUShortInto(piece, 17, FromAngle(turn.eulerAngles.z));
+        return piece;
+    }
+
+    /// <summary>
+    /// Takes the next number for a part of a thing thrown out.
     /// </summary>
     private int TakeThrownNumber() {
         var number = ThrownBit | (_nextThrownNumber & (ThrownBit - 1));
@@ -396,8 +552,8 @@ internal sealed class MinigameMirror {
     }
 
     /// <summary>
-    /// Finds what a part draws with: a sprite of the game's own sheets, or a sprite of Unity's. A part that draws
-    /// neither is not sent, nor is one whose drawing is only particles or text.
+    /// Finds what a part draws with: a sprite of the game's own sheets, a sprite of Unity's, or particles. A part that
+    /// draws none of them, like a text, is not sent.
     /// </summary>
     private static Drawn Describe(GameObject part) {
         var drawn = new Drawn { Object = part };
@@ -407,10 +563,20 @@ internal sealed class MinigameMirror {
         } else if (part.TryGetComponent<SpriteRenderer>(out var sprite)) {
             drawn.Sprite = sprite;
             drawn.Renderer = sprite;
+        } else if (part.TryGetComponent<ParticleSystem>(out var particles)) {
+            drawn.Particles = particles;
+            drawn.Lasting = new LastingPiece(particles);
+            drawn.Renderer = part.GetComponent<ParticleSystemRenderer>();
         }
 
         return drawn;
     }
+
+    /// <summary>
+    /// Whether what shakes is off its place only while a picture of the room is drawn, and back there before anything
+    /// can read where it is.
+    /// </summary>
+    private static bool ShakesUnseen(JitterSelf shaking) => shaking.Config.UseCameraRenderHooks;
 
     /// <summary>
     /// The name that a thing thrown out is found by in every game: its own, without what copying it added.
@@ -427,26 +593,58 @@ internal sealed class MinigameMirror {
     private Look ReadLook(Drawn drawn) {
         var look = new Look();
         var part = drawn.Object;
+        if (drawn.Shaking is { } shaking) {
+            if (shaking != null && shaking.isActiveAndEnabled && shaking.isActive) {
+                var config = shaking.Config;
+                var far = Vector3.Lerp(config.AmountMin, config.AmountMax, shaking.amountLerp) * shaking.multiplier;
+                look.Shown = true;
+                look.SizeX = Mathf.FloatToHalf(far.x);
+                look.SizeY = Mathf.FloatToHalf(far.y);
+            }
+
+            return look;
+        }
+
         var renderer = drawn.Renderer;
         if (part == null || renderer == null || !part.activeInHierarchy || !renderer.enabled ||
             renderer.forceRenderingOff) {
             return look;
         }
 
+        var strength = 0f;
+        if (drawn.Lasting is { } lasting && !lasting.IsOut(out strength)) {
+            return look;
+        }
+
         look.Shown = true;
         var transform = part.transform;
+        var angles = transform.eulerAngles;
         look.Place = transform.position;
-        look.Turn = (ushort) ((int) (Mathf.Repeat(transform.eulerAngles.z, 360f) / 360f * 65536f) & 0xFFFF);
 
-        var size = transform.lossyScale;
-        Object? sheet;
-        if (drawn.Tk is { } tk && tk != null) {
+        var (turn, size) = drawn.Lasting == null
+            ? TurnAndSizeOf(transform, drawn.Sent.Shown ? ToAngle(drawn.Sent.Turn) : angles.z)
+            : (angles.z, (Vector2) transform.lossyScale);
+        look.Turn = FromAngle(turn);
+
+        Object? sheet = null;
+        if (drawn.Particles is { } particles && particles != null) {
+            // Some are only as large as they are by themselves, whatever they are under
+            if (particles.main.scalingMode == ParticleSystemScalingMode.Local) {
+                size = transform.localScale;
+            }
+
+            look.Starts = drawn.Lasting!.Starts;
+            look.Strength = Mathf.FloatToHalf(strength);
+            look.LeanX = FromAngle(angles.x);
+            look.LeanY = FromAngle(angles.y);
+        } else if (drawn.Tk is { } tk && tk != null) {
             var own = tk.scale;
             size.x *= own.x;
             size.y *= own.y;
             sheet = tk.Collection;
             look.Sprite = (ushort) Mathf.Clamp(tk.spriteId, 0, NamedSprite - 1);
             look.Color = tk.color;
+            look.Flash = PictureFlash.Of(renderer);
         } else if (drawn.Sprite is { } sprite && sprite != null) {
             if (sprite.flipX) {
                 size.x = -size.x;
@@ -459,6 +657,7 @@ internal sealed class MinigameMirror {
             sheet = sprite.sprite;
             look.Sprite = NamedSprite;
             look.Color = sprite.color;
+            look.Flash = PictureFlash.Of(renderer);
         } else {
             look.Shown = false;
             return look;
@@ -469,6 +668,45 @@ internal sealed class MinigameMirror {
         look.Sheet = NumberOfSheet(sheet);
         return look;
     }
+
+    /// <summary>
+    /// How a picture is turned and how large it is, by where its own right and up point in the room. Its rotation and
+    /// its scale alone don't tell that under something that is mirrored: one of the two platforms of the game of
+    /// dodging mirrors the other, and was seen to fold up and tilt the wrong way (the user, 12-29).
+    /// </summary>
+    /// <param name="part">What draws the picture.</param>
+    /// <param name="before">How it was turned before, in degrees. There are two ways to say how it is now, half a turn
+    /// apart and with the size the other way round, of which the nearer one is taken: a creature that turns to face the
+    /// other way would else be seen to roll over.</param>
+    private static (float Turn, Vector2 Size) TurnAndSizeOf(Transform part, float before) {
+        var ways = part.localToWorldMatrix;
+        var right = new Vector2(ways.m00, ways.m10);
+        var up = new Vector2(ways.m01, ways.m11);
+        var width = right.magnitude;
+        if (width <= Mathf.Epsilon) {
+            return (before, new Vector2(0f, up.magnitude));
+        }
+
+        var turn = Mathf.Atan2(right.y, right.x) * Mathf.Rad2Deg;
+        var size = new Vector2(width, (right.x * up.y - right.y * up.x) / width);
+        return Mathf.Abs(Mathf.DeltaAngle(before, turn)) > 90f ? (turn + 180f, -size) : (turn, size);
+    }
+
+    /// <summary>
+    /// An angle in degrees as it is sent, and as it is taken.
+    /// </summary>
+    private static ushort FromAngle(float angle) =>
+        (ushort) ((int) (Mathf.Repeat(angle, 360f) / 360f * 65536f) & 0xFFFF);
+
+    private static float ToAngle(ushort angle) => angle / 65536f * 360f;
+
+    private static ushort ToUShort(byte[] piece, int at) => (ushort) (piece[at] | piece[at + 1] << 8);
+
+    /// <summary>
+    /// Whether two colours are the same.
+    /// </summary>
+    private static bool AreSame(Color32 one, Color32 other) =>
+        one.r == other.r && one.g == other.g && one.b == other.b && one.a == other.a;
 
     /// <summary>
     /// The number that a sheet of the game's own, or a sprite of Unity's, goes under, which is the number of its name.
@@ -529,33 +767,46 @@ internal sealed class MinigameMirror {
         drawn.PutAwayAt = -1f;
         var fresh = whole || !drawn.Said || !drawn.Sent.Shown;
         var sent = drawn.Sent;
-        var fields = ShownField;
-        if (fresh || (look.Place - sent.Place).sqrMagnitude > MoveEnough * MoveEnough) {
-            fields |= PlaceField;
-        }
-
-        if (fresh || look.Turn != sent.Turn) {
-            fields |= TurnField;
-        }
-
+        var fields = 0;
         if (fresh || look.SizeX != sent.SizeX || look.SizeY != sent.SizeY) {
             fields |= SizeField;
         }
 
-        if (fresh || look.Sheet != sent.Sheet || look.Sprite != sent.Sprite) {
-            fields |= SpriteField;
+        if (drawn.Shaking == null) {
+            if (fresh || (look.Place - sent.Place).sqrMagnitude > MoveEnough * MoveEnough) {
+                fields |= PlaceField;
+            }
+
+            if (fresh || look.Turn != sent.Turn) {
+                fields |= TurnField;
+            }
+
+            if (fresh && drawn.Name != null) {
+                fields |= NameField;
+            }
         }
 
-        if (fresh || look.Color.r != sent.Color.r || look.Color.g != sent.Color.g || look.Color.b != sent.Color.b ||
-            look.Color.a != sent.Color.a) {
-            fields |= ColorField;
+        if (drawn.Lasting != null && (fresh || look.Starts != sent.Starts || look.Strength != sent.Strength ||
+                                      look.LeanX != sent.LeanX || look.LeanY != sent.LeanY)) {
+            fields |= ParticlesField;
         }
 
-        if (fresh && drawn.Name != null) {
-            fields |= NameField;
+        if (drawn.Tk is not null || drawn.Sprite is not null) {
+            if (fresh || look.Sheet != sent.Sheet || look.Sprite != sent.Sprite) {
+                fields |= SpriteField;
+            }
+
+            if (fresh || !AreSame(look.Color, sent.Color)) {
+                fields |= ColorField;
+            }
+
+            // The whole picture leaves out that a part doesn't flash, too
+            if (fresh ? look.Flash.a != 0 : !AreSame(look.Flash, sent.Flash)) {
+                fields |= FlashField;
+            }
         }
 
-        if (fields == ShownField) {
+        if (fields == 0) {
             return;
         }
 
@@ -584,14 +835,23 @@ internal sealed class MinigameMirror {
         }
 
         if ((fields & ColorField) != 0) {
-            _entries[_entriesLength++] = look.Color.r;
-            _entries[_entriesLength++] = look.Color.g;
-            _entries[_entriesLength++] = look.Color.b;
-            _entries[_entriesLength++] = look.Color.a;
+            WriteColor(look.Color);
+        }
+
+        if ((fields & FlashField) != 0) {
+            WriteColor(look.Flash);
+        }
+
+        if ((fields & ParticlesField) != 0) {
+            _entries[_entriesLength++] = look.Starts;
+            WriteUShort(look.Strength);
+            WriteUShort(look.LeanX);
+            WriteUShort(look.LeanY);
         }
 
         if ((fields & NameField) != 0) {
             WriteName(drawn.Name!);
+            _entries[_entriesLength++] = drawn.Part;
         }
 
         drawn.Sent = look;
@@ -622,6 +882,13 @@ internal sealed class MinigameMirror {
         _entries[_entriesLength++] = (byte) (bits >> 8);
         _entries[_entriesLength++] = (byte) (bits >> 16);
         _entries[_entriesLength++] = (byte) (bits >> 24);
+    }
+
+    private void WriteColor(Color32 color) {
+        _entries[_entriesLength++] = color.r;
+        _entries[_entriesLength++] = color.g;
+        _entries[_entriesLength++] = color.b;
+        _entries[_entriesLength++] = color.a;
     }
 
     private void WriteName(string name) {
@@ -664,6 +931,53 @@ internal sealed class MinigameMirror {
     }
 
     /// <summary>
+    /// Tells of the things that flew off since the last time, each as it goes now, those of one name together.
+    /// </summary>
+    private void SendFlung(Action<byte[]> send) {
+        foreach (var alike in _flung.Where(each => each.Thing != null && each.Thing.activeInHierarchy)
+                     .GroupBy(each => each.Name, each => each.Thing)) {
+            var name = Encoding.UTF8.GetBytes(alike.Key);
+            var head = FlungHead + name.Length;
+            var things = alike.ToList();
+            var most = (PieceLength - head) / FlungLength;
+            for (var from = 0; from < things.Count; from += most) {
+                var count = System.Math.Min(most, things.Count - from);
+                var piece = new byte[head + count * FlungLength];
+                piece[0] = PieceVersion;
+                piece[1] = FlungPiece;
+                piece[2] = (byte) _sendPlace;
+                piece[3] = (byte) name.Length;
+                name.CopyTo(piece, FlungHead);
+                for (var index = 0; index < count; index++) {
+                    WriteFlung(piece, head + index * FlungLength, things[from + index]);
+                }
+
+                send(piece);
+            }
+        }
+
+        _flung.Clear();
+    }
+
+    /// <summary>
+    /// Writes how a thing that flew off goes now.
+    /// </summary>
+    private static void WriteFlung(byte[] piece, int at, GameObject thing) {
+        var transform = thing.transform;
+        var place = transform.position;
+        var size = transform.lossyScale;
+        var speed = thing.GetComponent<Rigidbody2D>().linearVelocity;
+        WriteFloatInto(piece, at, place.x);
+        WriteFloatInto(piece, at + 4, place.y);
+        WriteFloatInto(piece, at + 8, place.z);
+        WriteUShortInto(piece, at + 12, FromAngle(transform.eulerAngles.z));
+        WriteUShortInto(piece, at + 14, Mathf.FloatToHalf(size.x));
+        WriteUShortInto(piece, at + 16, Mathf.FloatToHalf(size.y));
+        WriteUShortInto(piece, at + 18, Mathf.FloatToHalf(speed.x));
+        WriteUShortInto(piece, at + 20, Mathf.FloatToHalf(speed.y));
+    }
+
+    /// <summary>
     /// Sends the entries that were written, in as many pieces as they take. The pieces of the whole picture say how
     /// many there are, so that the watching game can tell when it has them all.
     /// </summary>
@@ -701,14 +1015,12 @@ internal sealed class MinigameMirror {
             piece[0] = PieceVersion;
             piece[1] = PartsPiece;
             piece[2] = whole ? WholeFlag : (byte) 0;
-            piece[3] = (byte) _tick;
-            piece[4] = (byte) (_tick >> 8);
+            WriteUShortInto(piece, 3, _tick);
             piece[5] = _wholeNumber;
             piece[6] = (byte) index;
             piece[7] = (byte) pieces.Count;
             piece[8] = (byte) _sendPlace;
-            piece[9] = (byte) _sendPartCount;
-            piece[10] = (byte) (_sendPartCount >> 8);
+            WriteUShortInto(piece, 9, (ushort) _sendPartCount);
             WriteFloatInto(piece, 11, camera.x);
             WriteFloatInto(piece, 15, camera.y);
             Array.Copy(_entries, bodyStart, piece, PartsHead, bodyEnd - bodyStart);
@@ -720,6 +1032,11 @@ internal sealed class MinigameMirror {
     /// Where the entry with an index ends in <see cref="_entries"/>.
     /// </summary>
     private int EntryEnd(int index) => index + 1 < _entryStarts.Count ? _entryStarts[index + 1] : _entriesLength;
+
+    private static void WriteUShortInto(byte[] piece, int at, ushort value) {
+        piece[at] = (byte) value;
+        piece[at + 1] = (byte) (value >> 8);
+    }
 
     private static void WriteFloatInto(byte[] piece, int at, float value) {
         var bits = BitConverter.SingleToInt32Bits(value);
@@ -764,6 +1081,12 @@ internal sealed class MinigameMirror {
     private readonly Dictionary<int, Figure> _figures = new();
 
     /// <summary>
+    /// What the figures go under of a part that shakes at times, and of what is under that part, by its number: shaken
+    /// by the game's own way to.
+    /// </summary>
+    private readonly Dictionary<int, JitterSelf> _shakers = new();
+
+    /// <summary>
     /// The names of the sheets, by the number they go under in the pieces that are taken.
     /// </summary>
     private readonly Dictionary<byte, string> _viewSheetNames = new();
@@ -779,7 +1102,7 @@ internal sealed class MinigameMirror {
     private readonly Dictionary<string, Sprite?> _unitySprites = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The things of the game that a thing thrown out is drawn like, by their name, found once each.
+    /// The things of the game that the parts of a thing thrown out are drawn like, by their name, found once each.
     /// </summary>
     private readonly Dictionary<string, GameObject?> _thrownLooks = new(StringComparer.Ordinal);
 
@@ -788,7 +1111,6 @@ internal sealed class MinigameMirror {
     /// rounds are watched in that room, since finding them looks through everything the game has loaded.
     /// </summary>
     private int _foundInScene = -1;
-
 
     /// <summary>
     /// The number of the newest picture taken, and whether one was.
@@ -812,21 +1134,35 @@ internal sealed class MinigameMirror {
     private Vector2? _cameraTarget;
 
     /// <summary>
-    /// A figure that shows a part of the place, or a thing that it threw out, of the player who plays.
+    /// A figure that shows a part of the place, or of a thing that it threw out, of the player who plays.
     /// </summary>
     private sealed class Figure {
         public required GameObject Object;
         public required Transform Transform;
+        public required Renderer Renderer;
         public tk2dBaseSprite? Tk;
         public SpriteRenderer? Sprite;
+        public ParticleSystem? Particles;
         public Vector3 Target;
+        public float Turn;
         public float TargetTurn;
+        public Vector2 Lean;
+        public Color Flash;
+        public Color TargetFlash;
+        public byte Starts;
         public bool Placed;
 
         /// <summary>
-        /// For a thing thrown out, its name, by which its figure can show another such thing once it is put away.
+        /// For a part of a thing thrown out, the name of that and which part it is, by which its figure can show that
+        /// part of another such thing once it is put away.
         /// </summary>
         public string? Name;
+        public byte Part;
+
+        /// <summary>
+        /// Whether it shows.
+        /// </summary>
+        public bool IsShown;
 
         /// <summary>
         /// When it was last hidden, in unscaled time.
@@ -834,13 +1170,28 @@ internal sealed class MinigameMirror {
         public float HiddenAt;
 
         /// <summary>
-        /// Hides it, noting when.
+        /// Hides it, noting when. Particles that are out already go on.
         /// </summary>
         public void Hide() {
-            if (Object != null && Object.activeSelf) {
-                Object.SetActive(false);
-                HiddenAt = Time.unscaledTime;
+            if (!IsShown || Object == null) {
+                return;
             }
+
+            IsShown = false;
+            HiddenAt = Time.unscaledTime;
+            if (Particles != null) {
+                Particles.Stop(false, ParticleSystemStopBehavior.StopEmitting);
+            } else {
+                Object.SetActive(false);
+            }
+        }
+
+        /// <summary>
+        /// Puts it where it is and turns it as it is.
+        /// </summary>
+        public void Put(Vector3 position, float turn) {
+            Turn = turn;
+            Transform.SetPositionAndRotation(position, Quaternion.Euler(Lean.x, Lean.y, turn));
         }
     }
 
@@ -911,6 +1262,7 @@ internal sealed class MinigameMirror {
         _viewPlace = -1;
         _ownParts = null;
         _figures.Clear();
+        _shakers.Clear();
         _viewSheetNames.Clear();
         _anyTick = false;
         _wholeTaking = -1;
@@ -936,6 +1288,10 @@ internal sealed class MinigameMirror {
                 TakeNames(piece);
             } else if (piece[1] == PartsPiece) {
                 TakeParts(piece);
+            } else if (piece[1] == SparkPiece) {
+                TakeSpark(piece);
+            } else if (piece[1] == FlungPiece) {
+                TakeFlung(piece);
             }
         } catch (Exception e) {
             PartSteps.Tell("take a piece of the picture of a round", e);
@@ -953,6 +1309,49 @@ internal sealed class MinigameMirror {
 
             _viewSheetNames[number] = Encoding.UTF8.GetString(piece, at, length);
             at += length;
+        }
+    }
+
+    /// <summary>
+    /// Strikes a spark where a hit of the player who plays struck one, of the kind that this game's own part has.
+    /// </summary>
+    private void TakeSpark(byte[] piece) {
+        if (piece.Length < SparkLength || piece[2] != _viewPlace || _ownParts == null || IsMismatched) {
+            return;
+        }
+
+        var number = ToUShort(piece, 3);
+        if (number < _ownParts.Count && _ownParts[number] is { } part && part != null &&
+            part.TryGetComponent<TinkEffect>(out var tink) && tink.blockEffect != null) {
+            tink.blockEffect.Spawn(
+                new Vector3(
+                    BitConverter.ToSingle(piece, 5), BitConverter.ToSingle(piece, 9), BitConverter.ToSingle(piece, 13)
+                ),
+                Quaternion.Euler(0f, 0f, ToAngle(ToUShort(piece, 17)))
+            );
+        }
+    }
+
+    /// <summary>
+    /// Lets out the things that flew off in the round, as fast and as large as they went there. They go their own way.
+    /// </summary>
+    private void TakeFlung(byte[] piece) {
+        if (piece[2] != _viewPlace || IsMismatched ||
+            FindThrownLook(Encoding.UTF8.GetString(piece, FlungHead, piece[3]), 0) is not { } original) {
+            return;
+        }
+
+        for (var at = FlungHead + piece[3]; at + FlungLength <= piece.Length; at += FlungLength) {
+            var flung = original.Spawn(
+                new Vector3(
+                    BitConverter.ToSingle(piece, at), BitConverter.ToSingle(piece, at + 4),
+                    BitConverter.ToSingle(piece, at + 8)
+                ),
+                Quaternion.Euler(0f, 0f, ToAngle(ToUShort(piece, at + 12)))
+            );
+            var size = ToSize(piece, at + 14);
+            flung.transform.localScale = new Vector3(size.x, size.y, flung.transform.localScale.z);
+            flung.GetComponent<Rigidbody2D>().linearVelocity = ToSize(piece, at + 18);
         }
     }
 
@@ -998,7 +1397,7 @@ internal sealed class MinigameMirror {
                 _wholeListed.Add(number);
             }
 
-            if (!TakeEntry(number, fields, piece, ref at)) {
+            if (!TakeEntry(number, fields, whole, piece, ref at)) {
                 return;
             }
         }
@@ -1010,6 +1409,12 @@ internal sealed class MinigameMirror {
                     pair.Value.Hide();
                 }
             }
+
+            foreach (var number in _shakers.Keys) {
+                if (!_wholeListed.Contains(ShakeBit | number)) {
+                    Shake(number, Vector2.zero);
+                }
+            }
         }
     }
 
@@ -1017,10 +1422,11 @@ internal sealed class MinigameMirror {
     /// Takes the entry of a part, and shows it on its figure.
     /// </summary>
     /// <returns>Whether the entry could be read.</returns>
-    private bool TakeEntry(int number, byte fields, byte[] piece, ref int at) {
+    private bool TakeEntry(int number, byte fields, bool whole, byte[] piece, ref int at) {
         var length = ((fields & PlaceField) != 0 ? 12 : 0) + ((fields & TurnField) != 0 ? 2 : 0) +
                      ((fields & SizeField) != 0 ? 4 : 0) + ((fields & SpriteField) != 0 ? 3 : 0) +
-                     ((fields & ColorField) != 0 ? 4 : 0);
+                     ((fields & ColorField) != 0 ? 4 : 0) + ((fields & FlashField) != 0 ? 4 : 0) +
+                     ((fields & ParticlesField) != 0 ? 7 : 0);
         if (at + length > piece.Length) {
             return false;
         }
@@ -1028,34 +1434,42 @@ internal sealed class MinigameMirror {
         var start = at;
         at += length;
         string? name = null;
+        byte part = 0;
         if ((fields & NameField) != 0) {
-            if (at >= piece.Length || at + 1 + piece[at] > piece.Length) {
+            if (at >= piece.Length || at + 2 + piece[at] > piece.Length) {
                 return false;
             }
 
             name = Encoding.UTF8.GetString(piece, at + 1, piece[at]);
             at += 1 + piece[at];
+            part = piece[at++];
+        }
+
+        if ((number & (ThrownBit | ShakeBit)) == ShakeBit) {
+            Shake(number ^ ShakeBit, fields == SizeField ? ToSize(piece, start) : Vector2.zero);
+            return true;
         }
 
         _figures.TryGetValue(number, out var figure);
-        if ((fields & ShownField) == 0) {
+        if (fields == 0) {
             figure?.Hide();
             return true;
         }
 
         if (figure == null || figure.Object == null) {
             // A figure is only made from the first entry that says everything about it
-            if ((fields & (PlaceField | SpriteField)) != (PlaceField | SpriteField)) {
+            if ((fields & PlaceField) == 0 || (fields & (SpriteField | ParticlesField)) == 0) {
                 return true;
             }
 
             // Each throw is a new thing to the game that sends it, even when it is the same thing of the pool thrown
             // again, so the figure of one put away a while ago shows it rather than a figure being made for each throw
-            if ((number & ThrownBit) != 0 && name != null && TryFindPutAwayFigure(name, out var was, out var putAway)) {
+            if ((number & ThrownBit) != 0 && name != null &&
+                TryFindPutAwayFigure(name, part, out var was, out var putAway)) {
                 _figures.Remove(was);
                 figure = putAway;
             } else {
-                figure = MakeFigure(number, name);
+                figure = MakeFigure(number, name, part);
                 if (figure == null) {
                     return true;
                 }
@@ -1064,9 +1478,16 @@ internal sealed class MinigameMirror {
             _figures[number] = figure;
         }
 
-        if (!figure.Object.activeSelf) {
+        var starts = !figure.IsShown;
+        if (starts) {
+            figure.IsShown = true;
             figure.Object.SetActive(true);
             figure.Placed = false;
+        }
+
+        // It is only said of one that does
+        if (starts || whole) {
+            figure.TargetFlash = Color.clear;
         }
 
         var read = start;
@@ -1079,56 +1500,137 @@ internal sealed class MinigameMirror {
         }
 
         if ((fields & TurnField) != 0) {
-            figure.TargetTurn = (piece[read] | piece[read + 1] << 8) / 65536f * 360f;
+            figure.TargetTurn = ToAngle(ToUShort(piece, read));
             read += 2;
         }
 
         if ((fields & SizeField) != 0) {
-            figure.Transform.localScale = new Vector3(
-                Mathf.HalfToFloat((ushort) (piece[read] | piece[read + 1] << 8)),
-                Mathf.HalfToFloat((ushort) (piece[read + 2] | piece[read + 3] << 8)),
-                1f
-            );
+            var size = ToSize(piece, read);
+            figure.Transform.localScale = new Vector3(size.x, size.y, figure.Transform.localScale.z);
             read += 4;
         }
 
         if ((fields & SpriteField) != 0) {
-            ShowSprite(figure, piece[read], (ushort) (piece[read + 1] | piece[read + 2] << 8));
+            ShowSprite(figure, piece[read], ToUShort(piece, read + 1));
             read += 3;
         }
 
         if ((fields & ColorField) != 0) {
-            var color = new Color32(piece[read], piece[read + 1], piece[read + 2], piece[read + 3]);
+            var color = ToColor(piece, read);
             if (figure.Tk != null) {
                 figure.Tk.color = color;
             } else if (figure.Sprite != null) {
                 figure.Sprite.color = color;
             }
+
+            read += 4;
+        }
+
+        if ((fields & FlashField) != 0) {
+            figure.TargetFlash = ToColor(piece, read);
+            read += 4;
+        }
+
+        if ((fields & ParticlesField) != 0 && figure.Particles is { } particles) {
+            starts |= piece[read] != figure.Starts;
+            figure.Starts = piece[read];
+            var emission = particles.emission;
+            emission.rateOverTimeMultiplier = Mathf.HalfToFloat(ToUShort(piece, read + 1));
+            figure.Lean = new Vector2(ToAngle(ToUShort(piece, read + 3)), ToAngle(ToUShort(piece, read + 5)));
         }
 
         if (!figure.Placed) {
             figure.Placed = true;
-            figure.Transform.position = figure.Target;
-            figure.Transform.rotation = Quaternion.Euler(0f, 0f, figure.TargetTurn);
+            figure.Put(figure.Target, figure.TargetTurn);
+        }
+
+        // From where it is now, as many give off more the farther they went
+        if (starts && figure.Particles != null) {
+            LastingPiece.Start(figure.Particles);
         }
 
         return true;
     }
 
+    private static Color32 ToColor(byte[] piece, int at) =>
+        new(piece[at], piece[at + 1], piece[at + 2], piece[at + 3]);
+
+    private static Vector2 ToSize(byte[] piece, int at) =>
+        new(Mathf.HalfToFloat(ToUShort(piece, at)), Mathf.HalfToFloat(ToUShort(piece, at + 2)));
+
     /// <summary>
-    /// Finds the figure of a thing thrown out with a name that was put away long enough ago that the game which sends
-    /// the picture has forgotten it (<see cref="ThrownGoneAfter"/>).
+    /// Has the figures of a part, and of what is under it, shake that far each way, or stand still again.
+    /// </summary>
+    private void Shake(int number, Vector2 far) {
+        if (ShakerOf(number) is not { } shaker) {
+            return;
+        }
+
+        if (far == Vector2.zero) {
+            shaker.StopJitter();
+            return;
+        }
+
+        shaker.config.AmountMin = far;
+        shaker.config.AmountMax = far;
+        if (!shaker.isActive) {
+            shaker.StartJitter();
+        }
+    }
+
+    /// <summary>
+    /// What the figures go under of a part that shakes at times, made the first time it is asked for, or null for a
+    /// part that doesn't.
+    /// </summary>
+    private JitterSelf? ShakerOf(int number) {
+        if (_shakers.TryGetValue(number, out var shaker)) {
+            return shaker;
+        }
+
+        if (number >= _ownParts!.Count || _ownParts[number] is not { } part || part == null ||
+            !part.TryGetComponent<JitterSelf>(out var own)) {
+            return null;
+        }
+
+        var under = new GameObject(part.name + " (Shaking)");
+        under.transform.SetParent(_viewRoot!.transform, false);
+        shaker = JitterSelf.Add(under, own.Config, own.hookCamera);
+
+        // It looks for what draws under it as it starts, which is not there yet, and would take itself for unseen
+        shaker.ignoreVisibility = true;
+        return _shakers[number] = shaker;
+    }
+
+    /// <summary>
+    /// What the figure of a part goes under: what shakes with it, or else the picture itself.
+    /// </summary>
+    private Transform ParentOf(GameObject look) {
+        var shaking = look.GetComponentInParent<JitterSelf>(true);
+        for (var number = 0; shaking != null && ShakesUnseen(shaking) && number < _ownParts!.Count; number++) {
+            if (_ownParts[number] == shaking.gameObject) {
+                return ShakerOf(number)!.transform;
+            }
+        }
+
+        return _viewRoot!.transform;
+    }
+
+    /// <summary>
+    /// Finds the figure of a part of a thing thrown out with a name that was put away long enough ago that the game
+    /// which sends the picture has forgotten it (<see cref="ThrownGoneAfter"/>).
     /// </summary>
     /// <param name="name">The name of the thing.</param>
+    /// <param name="part">Which part of it.</param>
     /// <param name="number">The number that the figure showed.</param>
     /// <param name="figure">The figure.</param>
     /// <returns>Whether one was found.</returns>
-    private bool TryFindPutAwayFigure(string name, out int number, out Figure figure) {
+    private bool TryFindPutAwayFigure(string name, byte part, out int number, out Figure figure) {
         var now = Time.unscaledTime;
         foreach (var pair in _figures) {
             var found = pair.Value;
-            if ((pair.Key & ThrownBit) != 0 && found.Object != null && !found.Object.activeSelf &&
-                now - found.HiddenAt > ThrownGoneAfter && string.Equals(found.Name, name, StringComparison.Ordinal)) {
+            if ((pair.Key & ThrownBit) != 0 && found.Object != null && !found.IsShown &&
+                now - found.HiddenAt > ThrownGoneAfter && found.Part == part &&
+                string.Equals(found.Name, name, StringComparison.Ordinal)) {
                 number = pair.Key;
                 figure = found;
                 return true;
@@ -1219,10 +1721,10 @@ internal sealed class MinigameMirror {
     }
 
     /// <summary>
-    /// Makes the figure of a part, from this game's own part of the same number, or of a thing that the place threw
-    /// out, from a thing of the game with the same name.
+    /// Makes the figure of a part, from this game's own part of the same number, or of a part of a thing that the place
+    /// threw out, from that of a thing of the game with the same name.
     /// </summary>
-    private Figure? MakeFigure(int number, string? name) {
+    private Figure? MakeFigure(int number, string? name, byte part) {
         if (_viewRoot == null || _ownParts == null) {
             return null;
         }
@@ -1231,25 +1733,23 @@ internal sealed class MinigameMirror {
         if ((number & ThrownBit) == 0) {
             look = number < _ownParts.Count ? _ownParts[number] : null;
         } else {
-            look = name == null ? null : FindThrownLook(name);
+            look = name == null ? null : FindThrownLook(name, part);
         }
 
         if (look == null) {
             return null;
         }
 
-        var copy = new GameObject(look.name + " (Watched)") { layer = look.layer };
-        copy.transform.SetParent(_viewRoot.transform, false);
-        var figure = new Figure { Object = copy, Transform = copy.transform, Name = name };
-
-        if (look.TryGetComponent<tk2dBaseSprite>(out var tk) && tk.Collection is { } sheet && sheet != null &&
-            look.TryGetComponent<MeshRenderer>(out var mesh)) {
-            figure.Tk = tk2dBaseSprite.AddComponent<tk2dSprite>(copy, sheet, Mathf.Max(tk.spriteId, 0));
-            figure.Tk.color = tk.color;
-            var renderer = copy.GetComponent<MeshRenderer>();
-            renderer.sortingLayerID = mesh.sortingLayerID;
-            renderer.sortingOrder = mesh.sortingOrder;
-        } else if (look.TryGetComponent<SpriteRenderer>(out var original)) {
+        var own = Describe(look);
+        GameObject copy;
+        if (own.Tk is { } tk && tk.Collection is { } sheet && sheet != null) {
+            copy = new GameObject { layer = look.layer };
+            tk2dBaseSprite.AddComponent<tk2dSprite>(copy, sheet, Mathf.Max(tk.spriteId, 0)).color = tk.color;
+            var mesh = copy.GetComponent<MeshRenderer>();
+            mesh.sortingLayerID = own.Renderer!.sortingLayerID;
+            mesh.sortingOrder = own.Renderer.sortingOrder;
+        } else if (own.Sprite is { } original) {
+            copy = new GameObject { layer = look.layer };
             var sprite = copy.AddComponent<SpriteRenderer>();
             sprite.sprite = original.sprite;
             sprite.color = original.color;
@@ -1260,37 +1760,66 @@ internal sealed class MinigameMirror {
             if (original.drawMode != SpriteDrawMode.Simple) {
                 sprite.size = original.size;
             }
-
-            figure.Sprite = sprite;
+        } else if (own.Particles != null) {
+            copy = HeroCopies.PictureOf(own.Renderer!);
         } else {
-            Object.Destroy(copy);
             return null;
         }
 
+        copy.name = look.name + " (Watched)";
+        copy.transform.SetParent(ParentOf(look), false);
+
         // A sprite of the game's sheets can come with a body to bump into, which a figure must not have
         RemoveColliders(copy);
-        return figure;
+        var shows = Describe(copy);
+        shows.Renderer!.enabled = true;
+        shows.Renderer.forceRenderingOff = false;
+        return new Figure {
+            Object = copy,
+            Transform = copy.transform,
+            Renderer = shows.Renderer,
+            Tk = shows.Tk,
+            Sprite = shows.Sprite,
+            Particles = shows.Particles,
+            Name = name,
+            Part = part
+        };
     }
 
     /// <summary>
-    /// Finds a thing of the game with a name, to draw a thing that the place threw out like: one that is out now, or
-    /// the one in the game's files.
+    /// Finds a part of a thing of the game with a name, to draw that of a thing that the place threw out like.
     /// </summary>
-    private GameObject? FindThrownLook(string name) {
-        if (_thrownLooks.TryGetValue(name, out var known)) {
-            return known;
+    private GameObject? FindThrownLook(string name, byte part) {
+        if (!_thrownLooks.TryGetValue(name, out var thing)) {
+            _thrownLooks[name] = thing = FindThing(name);
         }
 
-        GameObject? found = null;
-        foreach (var sprite in Resources.FindObjectsOfTypeAll<tk2dBaseSprite>()) {
-            if (sprite != null && NameOf(sprite.gameObject) == name) {
-                found = sprite.gameObject;
-                break;
+        if (thing == null) {
+            return null;
+        }
+
+        var parts = thing.GetComponentsInChildren<Transform>(true);
+        return part < parts.Length ? parts[part].gameObject : null;
+    }
+
+    /// <summary>
+    /// Finds what the things of a name in the pools of the game are made from. One that this game has thrown out none
+    /// of yet may only be found among everything that is loaded.
+    /// </summary>
+    private static GameObject? FindThing(string name) {
+        foreach (var original in ObjectPool.instance.pooledObjects.Keys) {
+            if (original != null && NameOf(original) == name) {
+                return original;
             }
         }
 
-        _thrownLooks[name] = found;
-        return found;
+        foreach (var loaded in Resources.FindObjectsOfTypeAll<GameObject>()) {
+            if (loaded.transform.parent == null && NameOf(loaded) == name) {
+                return loaded;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -1307,6 +1836,21 @@ internal sealed class MinigameMirror {
     }
 
     /// <summary>
+    /// A flash on its way to another one. It gets stronger at once, as that of a blow does, which is over so soon that
+    /// it would hardly be seen otherwise, and weaker bit by bit, in its own colour where it goes out.
+    /// </summary>
+    private static Color FlashOnTheWay(Color from, Color to, float blend) {
+        var strength = Mathf.Lerp(from.a, to.a, blend);
+        if (to.a >= from.a || strength - to.a < 1f / byte.MaxValue) {
+            return to;
+        }
+
+        var flash = to.a > 0f ? to : from;
+        flash.a = strength;
+        return flash;
+    }
+
+    /// <summary>
     /// Moves the figures and the camera towards where they were last said to be, every frame while a round is watched.
     /// </summary>
     public void UpdateView() {
@@ -1316,17 +1860,22 @@ internal sealed class MinigameMirror {
 
         var blend = 1f - Mathf.Exp(-FollowRate * Time.unscaledDeltaTime);
         foreach (var figure in _figures.Values) {
-            if (figure.Object == null || !figure.Object.activeSelf) {
+            if (figure.Object == null || !figure.IsShown) {
                 continue;
             }
 
-            var transform = figure.Transform;
-            var position = transform.position;
-            transform.position = (figure.Target - position).sqrMagnitude > JumpAfter * JumpAfter
-                ? figure.Target
-                : Vector3.Lerp(position, figure.Target, blend);
-            var turn = Mathf.LerpAngle(transform.eulerAngles.z, figure.TargetTurn, blend);
-            transform.rotation = Quaternion.Euler(0f, 0f, turn);
+            var position = figure.Transform.position;
+            figure.Put(
+                (figure.Target - position).sqrMagnitude > JumpAfter * JumpAfter
+                    ? figure.Target
+                    : Vector3.Lerp(position, figure.Target, blend),
+                Mathf.LerpAngle(figure.Turn, figure.TargetTurn, blend)
+            );
+
+            if (figure.Flash != figure.TargetFlash) {
+                figure.Flash = FlashOnTheWay(figure.Flash, figure.TargetFlash, blend);
+                PictureFlash.Set(figure.Renderer, figure.Flash);
+            }
         }
 
         if (_cameraTarget is { } target) {

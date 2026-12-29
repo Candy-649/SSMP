@@ -1370,6 +1370,12 @@ internal partial class CoopHits {
     }
 
     /// <summary>
+    /// What an attack strikes in this game now, for as long as it answers that, or null. What the game lets out
+    /// meanwhile is of that strike (see MinigameCoop.OnPoolSpawn).
+    /// </summary>
+    internal static Component? Struck { get; private set; }
+
+    /// <summary>
     /// Makes a hit of an attack on an object (<see cref="MakeDamagerHit"/>), and tells of a player's attack that
     /// reached a creature (<see cref="CreatureHitEvent"/>).
     /// </summary>
@@ -1384,7 +1390,14 @@ internal partial class CoopHits {
             ? health
             : null;
 
-        var response = MakeDamagerHit(responder, hit);
+        var within = Struck;
+        Struck = responder as Component;
+        IHitResponder.HitResponse response;
+        try {
+            response = MakeDamagerHit(responder, hit);
+        } finally {
+            Struck = within;
+        }
 
         // Whatever took the hit, a block too. A copy of another player's attack counts as it reaches the creature,
         // although the creature takes their hit as a replay of it rather than from the copy (see MakeDamagerHit)

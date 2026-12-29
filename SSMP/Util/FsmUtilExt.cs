@@ -182,35 +182,6 @@ public static class FsmUtilExt {
 }
 
 /// <summary>
-/// FSM action that keeps a state which runs one action after another from going on for as long as something holds.
-/// </summary>
-internal class WaitWhileAction : FsmStateAction {
-    /// <summary>
-    /// Whether it still holds, asked as the state gets here and in every frame after that.
-    /// </summary>
-    private readonly Func<bool> _holds;
-
-    /// <summary>
-    /// Construct the FSM action with what has to be over first.
-    /// </summary>
-    public WaitWhileAction(Func<bool> holds) {
-        _holds = holds;
-    }
-
-    /// <inheritdoc />
-    public override void OnEnter() {
-        OnUpdate();
-    }
-
-    /// <inheritdoc />
-    public override void OnUpdate() {
-        if (!_holds()) {
-            Finish();
-        }
-    }
-}
-
-/// <summary>
 /// FSM action that simply invokes a method.
 /// </summary>
 internal class InvokeMethod : FsmStateAction {

@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
 using GlobalEnums;
-using HutongGames.PlayMaker.Actions;
+using HutongGames.PlayMaker;
+using SSMP.Animation.Effects.Tools;
 using SSMP.Game.Client.Save;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
@@ -12,11 +13,10 @@ namespace SSMP.Game.Client;
 
 /// <summary>
 /// Watching the round of another player, and being watched. A player is asked in the game's own box whether to watch
-/// (the user, 2026-10-22) as they stand by with nothing to do while another one plays, or as their own round is over
-/// while another one still plays: then the character who runs the game waits with what they say of it until the player
-/// is through watching (the user, 12-28). Watching holds their hero still and hides it, puts their camera where the
-/// camera of the player who plays is, and shows them that round as its player sees it (see
-/// <see cref="MinigameMirror"/>).
+/// (the user, 2026-10-22) as they stand by with nothing to do while another one plays, or while another one still plays
+/// as their own round is over and the character who runs the game is through with speaking of it (the user, 12-29).
+/// Watching holds their hero still and hides it, puts their camera where the camera of the player who plays is, and
+/// shows them that round as its player sees it (see <see cref="MinigameMirror"/>).
 ///
 /// With more players than two (the user, 2026-10-22 to this): left and right go from one player who still plays to the
 /// next, in the order of their IDs, and once the round of the watched player is over, the next one who still plays is
@@ -70,6 +70,13 @@ internal partial class MinigameCoop {
     private string _watchedName = "";
 
     /// <summary>
+    /// What is off here for as long as the round is watched, as it is in the game of its player: what the round puts
+    /// away that is not of its own place. Some of the fleas that sit about the festival swim beside one of its games,
+    /// and their splashes were seen in the middle of the round.
+    /// </summary>
+    private readonly List<GameObject> _putAway = [];
+
+    /// <summary>
     /// Whether the jump button was up since watching began. The press that said yes in the box can be the jump button
     /// too, and must not stop watching in the same moment.
     /// </summary>
@@ -111,15 +118,29 @@ internal partial class MinigameCoop {
     /// </summary>
     private enum Offer {
         /// <summary>
-        /// They are asked as they stand by with nothing to do while another member plays a round.
+        /// They are asked as they stand by with nothing to do while another member plays a round beside them (see
+        /// <see cref="IsBesideRound"/>). They do once they were idle for as long as the game waits before it takes a
+        /// player who holds up or down for one who wants to look around: a hero is idle for a moment too as they land
+        /// on their way past, and one who ran to another game was asked there (the user, 12-29).
         /// </summary>
         Open,
 
         /// <summary>
-        /// They play one, or it is over and the character who runs the game has yet to speak of it, before which they
-        /// are asked if another member still plays.
+        /// They play one, or it is over and the character who runs the game has yet to speak of it. The game takes the
+        /// hero only a moment after a round is decided, so one who stood on the ground just then would be asked at
+        /// once, and have the character speak over what they watch (the user, 12-28).
         /// </summary>
         AtWords,
+
+        /// <summary>
+        /// The character speaks of their round. They are asked as soon as that is over, also about a round elsewhere in
+        /// the room.
+        ///
+        /// Before, the character waited with those words until the player was asked and through watching, and they were
+        /// asked only on the ground: one whose round ended in the water counted as in the air until they were given
+        /// back, so that they stood there held until nobody played any more (the user, 12-29).
+        /// </summary>
+        AfterWords,
 
         /// <summary>
         /// They did not want to watch, or no longer. They are asked again only after another round of their own.
@@ -131,6 +152,28 @@ internal partial class MinigameCoop {
     /// How it stands with the question whether to watch.
     /// </summary>
     private Offer _offer;
+
+    /// <summary>
+    /// The character who speaks, or spoke last, of a round of the local player.
+    /// </summary>
+    private PlayMakerFSM? _speaker;
+
+    /// <summary>
+    /// Whether the round that the local player was last asked about is elsewhere in the room, rather than beside them.
+    /// </summary>
+    private bool _askedElsewhere;
+
+    /// <summary>
+    /// Whether the local player did not want to watch a round elsewhere in this room, or no longer. They are not asked
+    /// about one again here: one who plays another game over and over was asked after each round of theirs, and stopped
+    /// watching at once each time (the user, 12-29).
+    /// </summary>
+    private bool _wantsNoneElsewhere;
+
+    /// <summary>
+    /// Since when the local player has stood by with nothing to do, or null while they don't.
+    /// </summary>
+    private float? _idleSince;
 
     /// <summary>
     /// The handle of the room the local player was last seen in, or -1.
@@ -163,23 +206,73 @@ internal partial class MinigameCoop {
     }
 
     /// <summary>
-    /// Hook for something being thrown out from the pools of the game, which is shown with the round of the local
-    /// player to those who watch it if the place of the round threw it, like what is thrown at the player.
+    /// What goes into the water or comes out of it now, for as long as the game lets out its splash, or null.
     /// </summary>
-    private void OnSpawnEnter(Action<SpawnObjectFromGlobalPool> orig, SpawnObjectFromGlobalPool self) {
-        orig(self);
+    private SurfaceWaterSplasher? _splashing;
 
-        if (_localGame == null) {
-            return;
+    /// <summary>
+    /// Hook for something coming out of the pools of the game, which is shown with the round of the local player to
+    /// those who watch it if it is of the round: if a state machine of the round's place, or of something that came out
+    /// there itself, lets it out, like what is thrown at the player, or if the game does at such a thing, as it is
+    /// struck or splashes.
+    /// </summary>
+    private GameObject OnPoolSpawn(
+        ToolCopies.SpawnMethod orig,
+        GameObject prefab,
+        Transform parent,
+        Vector3 position,
+        Quaternion rotation,
+        bool stealActiveSpawned
+    ) {
+        var thing = orig(prefab, parent, position, rotation, stealActiveSpawned);
+        if (_localGame == null || thing == null) {
+            return thing!;
         }
 
         try {
-            if (self.storeObject?.Value is { } thing && thing != null && self.Fsm?.GameObject is { } owner &&
-                owner != null && PersonalPlaces.Contains(owner)) {
-                _mirror.AddThrown(thing);
+            if (IsOfRound(FsmExecutionStack.ExecutingFsm?.GameObject)) {
+                _mirror.AddThrown(thing, prefab);
+            } else if (IsOfRound(CoopHits.Struck?.gameObject) || IsOfRound(_splashing?.gameObject)) {
+                _mirror.AddLetOut(thing, prefab);
             }
         } catch (Exception e) {
-            PartSteps.Tell("take note of what a round threw out", e);
+            PartSteps.Tell("take note of what a round lets out", e);
+        }
+
+        return thing;
+
+        // Of what is kept in no room, only what the round let out itself. Out at sea all of it is the player's own (see
+        // PersonalPlaces.Rooms), the hero with it, and what the hero lets out comes to who watches with their moves
+        bool IsOfRound(GameObject? one) =>
+            one != null && (_mirror.IsThrown(one.transform) ||
+                            PersonalPlaces.Contains(one) && !PersonalPlaces.IsKeptInNoRoom(one));
+    }
+
+    /// <summary>
+    /// Hook for something falling into the water, which has its splash known as its own.
+    /// </summary>
+    private void OnSplashIn(Action<SurfaceWaterSplasher> orig, SurfaceWaterSplasher self) {
+        _splashing = self;
+        try {
+            orig(self);
+        } finally {
+            _splashing = null;
+        }
+    }
+
+    /// <summary>
+    /// Hook for something coming out of the water, which has its splash known as its own.
+    /// </summary>
+    private void OnSplashOut(
+        Action<SurfaceWaterSplasher, Collider2D> orig,
+        SurfaceWaterSplasher self,
+        Collider2D water
+    ) {
+        _splashing = self;
+        try {
+            orig(self, water);
+        } finally {
+            _splashing = null;
         }
     }
 
@@ -279,21 +372,42 @@ internal partial class MinigameCoop {
     }
 
     /// <summary>
-    /// Asks the local player whether to watch as they stand by with nothing to do while another member plays a round
-    /// (see <see cref="IsBesideRound"/>), with no other box or dialogue up.
+    /// Asks the local player whether to watch when it is time to (see <see cref="Offer"/>) and another member plays a
+    /// round, with no other box or dialogue up.
     /// </summary>
     private void OfferToWatch(HeroController hero, Game? local) {
-        if (local != null || _offer != Offer.Open || !IsHeroIdle(hero)) {
+        if (local != null || _offer is Offer.AtWords or Offer.Declined || !hero.CanInteract() ||
+            HeroHold.IsTakenByGame(hero)) {
+            _idleSince = null;
             return;
         }
 
-        // Whether a box or dialogue is up is read last: reading it makes garbage, and this runs every frame
-        FindWatchable();
-        foreach (var id in _watchable) {
-            if (IsBesideRound(id) && !CoopSave.IsDialogueOrBoxBusy()) {
-                AskToWatch(hero, id, _watchable.Count);
+        var isAfterWords = _offer == Offer.AfterWords;
+        if (isAfterWords) {
+            if (_speaker!.ActiveStateName != RestingStateName) {
                 return;
             }
+        } else if (hero.hero_state != ActorStates.idle) {
+            _idleSince = null;
+            return;
+        } else {
+            _idleSince ??= Time.time;
+            if (Time.time - _idleSince < hero.LOOK_DELAY) {
+                return;
+            }
+        }
+
+        FindWatchable();
+        var first = _watchable.FindIndex(IsBesideRound);
+        if (first < 0 && isAfterWords && !_wantsNoneElsewhere && _watchable.Count > 0) {
+            first = 0;
+        }
+
+        // Whether a box or dialogue is up is read last: reading it makes garbage, and this runs every frame
+        if (first < 0) {
+            _offer = Offer.Open;
+        } else if (!CoopSave.IsDialogueOrBoxBusy()) {
+            AskToWatch(hero, _watchable[first], _watchable.Count);
         }
     }
 
@@ -314,40 +428,6 @@ internal partial class MinigameCoop {
     }
 
     /// <summary>
-    /// Whether the character who runs a game waits with what they say of the local player's round, which is over: where
-    /// another member in the room still plays one, until the local player was asked whether to watch and is through
-    /// watching. The game has the hero from the end of the round until those words are over, so they are asked while it
-    /// does.
-    ///
-    /// Before, they were asked as soon as they were free, meant to be once those words were over. The game takes the
-    /// hero a moment after a round is decided, though: one who stood on the ground just then was asked at once, watched
-    /// while their own round was still being put away, and had the character speak of it over what they watched (the
-    /// user, 12-28).
-    /// </summary>
-    private bool KeepsWords() {
-        if (_watchBox != null || _watchedId != null) {
-            return true;
-        }
-
-        if (_offer != Offer.AtWords) {
-            return false;
-        }
-
-        FindWatchable();
-        if (_watchable.Count == 0) {
-            _offer = Offer.Open;
-            return false;
-        }
-
-        var hero = HeroController.instance;
-        if (IsHeroOnFeet(hero) && !CoopSave.IsDialogueOrBoxBusy()) {
-            AskToWatch(hero, _watchable[0], _watchable.Count);
-        }
-
-        return true;
-    }
-
-    /// <summary>
     /// Asks the local player in the game's own box whether to watch, with their hero held still. Unless they say yes,
     /// they are not asked again until they have played another round.
     /// </summary>
@@ -355,7 +435,9 @@ internal partial class MinigameCoop {
     /// <param name="first">The member who is watched first, whom the box names.</param>
     /// <param name="playing">How many members play a round that can be watched.</param>
     private void AskToWatch(HeroController hero, ushort first, int playing) {
+        _askedElsewhere = !IsBesideRound(first);
         _offer = Offer.Declined;
+        _idleSince = null;
         _heroHold.Take(hero);
 
         var shown = new object();
@@ -375,6 +457,7 @@ internal partial class MinigameCoop {
                     return;
                 }
             } else {
+                Decline();
                 Logger.Info("The local player chose not to watch");
             }
 
@@ -401,6 +484,14 @@ internal partial class MinigameCoop {
         }
 
         Logger.Info($"Asked the local player whether to watch the round of {name}, one of {playing} who play");
+    }
+
+    /// <summary>
+    /// Takes that the local player does not want to watch, or no longer (see <see cref="Offer.Declined"/>).
+    /// </summary>
+    private void Decline() {
+        _offer = Offer.Declined;
+        _wantsNoneElsewhere |= _askedElsewhere;
     }
 
     /// <summary>
@@ -478,6 +569,13 @@ internal partial class MinigameCoop {
         _watchedName = player.Username;
         _watchLineAt = 0f;
         _watchLineSaid = null;
+        foreach (var thing in own.PutAway) {
+            if (thing.activeSelf) {
+                thing.SetActive(false);
+                _putAway.Add(thing);
+            }
+        }
+
         Send(id, CoopSaveUpdateKind.MinigameWatch, 0, 1, game);
         Logger.Info($"Watching the round of '{game}' that {player.Username} plays");
         return true;
@@ -516,7 +614,7 @@ internal partial class MinigameCoop {
             if (!_jumpUpSinceWatching) {
                 _jumpUpSinceWatching = !actions.Jump.IsPressed;
             } else if (actions.Jump.WasPressed) {
-                _offer = Offer.Declined;
+                Decline();
                 FinishWatching(hero, "the local player pressed jump");
                 return;
             }
@@ -590,7 +688,7 @@ internal partial class MinigameCoop {
     }
 
     /// <summary>
-    /// Stops taking the picture of the watched round, and tells its member if asked to.
+    /// Stops taking the picture of the watched round, has back what it put away, and tells its member if asked to.
     /// </summary>
     private void EndView(bool tell) {
         if (tell && _watchedId is { } id) {
@@ -600,6 +698,13 @@ internal partial class MinigameCoop {
         _watchedId = null;
         _watchedGame = null;
         _mirror.StopViewing();
+        foreach (var thing in _putAway) {
+            if (thing != null) {
+                thing.SetActive(true);
+            }
+        }
+
+        _putAway.Clear();
     }
 
     /// <summary>
@@ -659,21 +764,6 @@ internal partial class MinigameCoop {
                       (scored ? $"：{member.Score} 分。" : "。") +
                       (playing > 1 ? "按左右换人，按跳跃键停止观战" : "按跳跃键停止观战");
         _uiManager.MinigamePrompt.Show(Lang.Pick(english, chinese));
-    }
-
-    /// <summary>
-    /// Whether the local player's hero stands idle, and could speak to someone.
-    /// </summary>
-    private static bool IsHeroIdle(HeroController hero) {
-        return hero.hero_state == ActorStates.idle && hero.CanInteract() && IsHeroOnFeet(hero);
-    }
-
-    /// <summary>
-    /// Whether the local player's hero is on their feet in the room, and the game not paused.
-    /// </summary>
-    private static bool IsHeroOnFeet(HeroController hero) {
-        return hero.cState.onGround && !HeroHold.IsTakenByGame(hero) &&
-               global::GameManager.instance is { isPaused: false };
     }
 
     /// <summary>

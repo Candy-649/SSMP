@@ -13,10 +13,12 @@ namespace SSMP.Animation.Effects.Tools;
 /// </summary>
 internal static class ToolCopyRules {
     /// <summary>
-    /// The tools whose thrown things are copied, by the name of the tool.
+    /// The tools whose thrown things are copied, by the name of the tool. The ladybug's straight pin is the one that a
+    /// player has for as long as a round of the contest of throwing pins lasts, which those who watch them see.
     /// </summary>
     public static readonly HashSet<string> ThrownTools = [
         "Straight Pin",
+        "Ladybug Straight Pin",
         "Sting Shard",
         "Curve Claws",
         "Curve Claws Upgraded",

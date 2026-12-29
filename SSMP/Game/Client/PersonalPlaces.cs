@@ -247,6 +247,11 @@ internal static class PersonalPlaces {
     }
 
     /// <summary>
+    /// Whether an object is kept in none of the rooms, as the hero is and all that comes out of the pools of the game.
+    /// </summary>
+    public static bool IsKeptInNoRoom(GameObject gameObject) => gameObject.scene.name == KeptSceneName;
+
+    /// <summary>
     /// Whether the local player is in a room that each player has to themselves (see <see cref="Rooms"/>).
     /// </summary>
     public static bool IsHeroInOwnRoom() => LoadedRooms.Contains(SceneManager.GetActiveScene().handle);

@@ -115,7 +115,8 @@ internal static class KnightPieces {
             }
 
             var kind = originals[place] is AudioSource ? typeof(AudioSource) : typeof(Renderer);
-            if (!IsForHisPlayerAlone(at) && Counterpart(at, original.transform, thing.transform) is { } part &&
+            if (!IsForHisPlayerAlone(at) &&
+                HeroCopies.SamePart(at, original.transform, thing.transform) is { } part &&
                 part.TryGetComponent(kind, out var piece)) {
                 found.Add((place, piece));
             }
@@ -139,16 +140,5 @@ internal static class KnightPieces {
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// The part of a thing that is where a part of its original is, or null when it has none there.
-    /// </summary>
-    private static Transform? Counterpart(Transform part, Transform original, Transform thing) {
-        if (part == original) {
-            return thing;
-        }
-
-        return Counterpart(part.parent, original, thing) is { } parent ? HeroCopies.SameChild(parent, part) : null;
     }
 }

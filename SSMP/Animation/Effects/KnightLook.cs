@@ -28,12 +28,6 @@ internal class KnightLook : ILook {
     public static readonly KnightLook Instance = new();
 
     /// <summary>
-    /// What a shader of the game lets a picture flash up with: how strongly, and in which colour.
-    /// </summary>
-    internal static readonly int FlashAmountId = Shader.PropertyToID("_FlashAmount"),
-        FlashColourId = Shader.PropertyToID("_FlashColor");
-
-    /// <summary>
     /// What a material multiplies its picture with.
     /// </summary>
     internal static readonly int TintId = Shader.PropertyToID("_Color");
@@ -118,11 +112,6 @@ internal class KnightLook : ILook {
     /// The other sets of pieces that players here were heard to play him from (see <see cref="KnightPieces.Edition"/>).
     /// </summary>
     private static readonly HashSet<uint> OtherEditions = [];
-
-    /// <summary>
-    /// What is set on one renderer alone.
-    /// </summary>
-    private static MaterialPropertyBlock? _block;
 
     /// <summary>
     /// Starts watching for the Knight of the local player, once, in a game that runs the mod.
@@ -264,21 +253,17 @@ internal class KnightLook : ILook {
     /// Says his body: whether it is drawn, the clip that it plays, a flash of it, and its colour.
     /// </summary>
     private static void WriteBody(BinaryWriter writer, LocalPiece body) {
-        _block ??= new MaterialPropertyBlock();
         var renderer = body.Renderer!;
-        renderer.GetPropertyBlock(_block);
-        var flash = _block.isEmpty ? 0f : _block.GetFloat(FlashAmountId);
+        var flash = PictureFlash.Of(renderer);
         var colour = ColourOf(renderer);
 
         var says = renderer.enabled && !renderer.forceRenderingOff ? BodySays.IsDrawn : 0;
-        says |= flash > 0f ? BodySays.Flashes : 0;
+        says |= flash.a > 0f ? BodySays.Flashes : 0;
         says |= colour.Equals(body.AsMade.Colour) ? 0 : BodySays.HasColour;
         writer.Write((byte) says);
         WriteClip(writer, body);
         if ((says & BodySays.Flashes) != 0) {
-            var flashColour = _block.GetColor(FlashColourId);
-            flashColour.a = flash;
-            WriteColour(writer, flashColour);
+            WriteColour(writer, flash);
         }
 
         if ((says & BodySays.HasColour) != 0) {
@@ -314,8 +299,8 @@ internal class KnightLook : ILook {
 
         if (piece.Animator is not null) {
             WriteClip(writer, piece);
-        } else if (piece.Particles is not null || piece.Sound is not null) {
-            writer.Write(piece.Starts);
+        } else if (piece.Lasting is { } lasting) {
+            writer.Write(lasting.Starts);
             writer.Write(Mathf.FloatToHalf(strength));
         }
 
@@ -470,14 +455,9 @@ internal class KnightLook : ILook {
         public readonly tk2dSpriteAnimator? Animator;
 
         /// <summary>
-        /// Its particles, or null for one without any.
+        /// What it is of particles or a sound, or null for a picture alone.
         /// </summary>
-        public readonly ParticleSystem? Particles;
-
-        /// <summary>
-        /// The sound, or null for one that is drawn.
-        /// </summary>
-        public readonly AudioSource? Sound;
+        public readonly LastingPiece? Lasting;
 
         /// <summary>
         /// How it was made, for one that is drawn.
@@ -485,19 +465,14 @@ internal class KnightLook : ILook {
         public readonly PieceAsMade AsMade;
 
         /// <summary>
-        /// How many clips it started so far, or how many times its particles or its sound started, counted round.
+        /// How many clips it started so far, counted round.
         /// </summary>
         public byte Starts;
-
-        /// <summary>
-        /// How far in its particles or its sound were as it was last asked.
-        /// </summary>
-        private float _time;
 
         public LocalPiece(ushort place, Component part, Transform original) {
             Place = place;
             if (part is AudioSource sound) {
-                Sound = sound;
+                Lasting = new LastingPiece(sound);
                 return;
             }
 
@@ -505,54 +480,20 @@ internal class KnightLook : ILook {
             var asMade = (Renderer) KnightPieces.Originals![place];
             AsMade = new PieceAsMade(asMade, original);
             Animator = asMade.GetComponent<tk2dSpriteAnimator>() ? part.GetComponent<tk2dSpriteAnimator>() : null;
-            Particles = asMade.GetComponent<ParticleSystem>() ? part.GetComponent<ParticleSystem>() : null;
+            if (asMade.GetComponent<ParticleSystem>() && part.TryGetComponent<ParticleSystem>(out var particles)) {
+                Lasting = new LastingPiece(particles);
+            }
         }
 
         /// <summary>
-        /// Whether it is out now: a picture that is drawn, particles that give off, or a sound that plays. Particles
-        /// that come once are out until the last of them is gone, as they give off for a moment alone, whose word can
-        /// get lost.
+        /// Whether it is out now: a picture that is drawn, or what lasts (see <see cref="LastingPiece.IsOut"/>).
         /// </summary>
-        /// <param name="strength">How many particles it gives off in a second, for one that gives off steadily, or how
-        /// loud it sounds.</param>
+        /// <param name="strength">How strongly it goes, for what lasts.</param>
         public bool IsOut(out float strength) {
             strength = 0f;
-            if (Sound is not null) {
-                if (Sound == null || !Sound.isPlaying) {
-                    return false;
-                }
-
-                CountStart(Sound.loop, Sound.time);
-                strength = Sound.volume;
-                return true;
-            }
-
-            if (Renderer == null || !Renderer.enabled || Renderer.forceRenderingOff ||
-                !Renderer.gameObject.activeInHierarchy) {
-                return false;
-            }
-
-            if (Particles is not { } particles) {
-                return true;
-            }
-
-            var goesRound = particles.main.loop;
-            CountStart(goesRound, particles.time);
-            var emission = particles.emission;
-            strength = emission.rateOverTimeMultiplier;
-            return emission.enabled && (goesRound ? particles.isEmitting : particles.IsAlive(false)) &&
-                   (strength > 0f || emission.rateOverDistanceMultiplier > 0f || emission.burstCount > 0);
-        }
-
-        /// <summary>
-        /// Counts a start of what doesn't go round once it is less far in than before.
-        /// </summary>
-        private void CountStart(bool goesRound, float time) {
-            if (!goesRound && time < _time) {
-                Starts++;
-            }
-
-            _time = time;
+            var isDrawn = Renderer != null && Renderer.enabled && !Renderer.forceRenderingOff &&
+                          Renderer.gameObject.activeInHierarchy;
+            return (isDrawn || Renderer is null) && (Lasting == null || Lasting.IsOut(out strength));
         }
     }
 }

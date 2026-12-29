@@ -4,8 +4,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using HutongGames.PlayMaker;
-using HutongGames.PlayMaker.Actions;
 using SSMP.Animation.Effects;
+using SSMP.Animation.Effects.Tools;
 using SSMP.Hooks;
 using SSMP.Networking.Client;
 using SSMP.Networking.Packet.Data;
@@ -37,7 +37,7 @@ namespace SSMP.Game.Client;
 /// <see cref="Offer"/>), and is then shown the round of one of them as its player sees it (see
 /// <see cref="MinigameMirror"/>), going on to another with left and right or when that round ends, until nobody plays
 /// any more or they stop watching with the jump button. A round out at sea is watched there: they are taken out to it
-/// and back (see <see cref="SeaTrip"/>). The character who runs the game speaks of their own round only after that.
+/// and back (see <see cref="SeaTrip"/>).
 ///
 /// The games tell each other which game their player plays a round of, and the score of the round, so that each player
 /// knows whom to hide and whom they can watch. The score is sent as a total rather than as single points, so a lost or
@@ -52,14 +52,16 @@ internal partial class MinigameCoop {
 
     /// <summary>
     /// A kind of game that each player plays on their own: the state machine that runs a round of it, the states in
-    /// which nobody plays it, the states in which a round that is decided ends, and what gives the score of a round by
-    /// that state machine, if it counts one.
+    /// which nobody plays it, the states in which a round that is decided ends, what gives the score of a round by that
+    /// state machine, if it counts one, and the variables of it with what a round puts away that is not of its own
+    /// place.
     /// </summary>
     private sealed record GameKind(
         string FsmName,
         string[] IdleStateNames,
         string[] EndingStateNames,
-        Func<PlayMakerFSM, Func<int>>? ScoreOf
+        Func<PlayMakerFSM, Func<int>>? ScoreOf,
+        params string[] PutAwayNames
     );
 
     /// <summary>
@@ -70,16 +72,19 @@ internal partial class MinigameCoop {
     /// </summary>
     private static readonly GameKind[] GameKinds = [
         // The three games of the festival, each run by a state machine of this name on its object, which counts the
-        // score of the round and saves the best one. A round that is lost takes the hero, fades out, puts the hero by
-        // the character who runs the game, saves the best score and gives the hero back
+        // score of the round and saves the best one. It still has the score of the last round on the way into the next
+        // one. A round that is lost takes the hero, fades out, puts the hero by the character who runs the game, saves
+        // the best score and gives the hero back. The fleas that sit about the festival and the characters of its other
+        // games are gone for as long as a round lasts
         new(
             "flea_game_master_control",
             ["Init", "Inactive"],
             ["Take Control", "Manual End", "End Fadeout", "Transition From Game", "Save Max", "Pass Control"],
             fsm => {
                 var score = fsm.FsmVariables.FindFsmInt("Score");
-                return () => score.Value;
-            }
+                return () => fsm.ActiveStateName is "Transition To Game" or "Transitioning - Can End" ? 0 : score.Value;
+            },
+            "Scene Fleas", "Other Host 1", "Other Host 2"
         ),
 
         // The contest of throwing pins, whose state machine waits in "Inert" between rounds. A round is decided when
@@ -108,17 +113,20 @@ internal partial class MinigameCoop {
 
     /// <summary>
     /// The characters who run the games, by the name of their object and of the state machine that they talk by, with
-    /// the states in which they begin to speak of a round that is over. They wait there until the local player is
-    /// through watching another's (see <see cref="KeepsWords"/>), before the action of the state with the given
-    /// number: the pins' character is who ends the round of a player that stepped out, just before those words.
+    /// the states in which they begin to speak of a round that is over (see <see cref="Offer.AfterWords"/>). The one on
+    /// the shore does as the player comes back from the game out at sea.
     /// </summary>
-    private static readonly (string Name, string FsmName, (string StateName, int Action)[] Words)[] Characters = [
-        ("Flea Games Host NPC", "Control", [("Completed", 0)]),
-        ("Lady Bug Large", "Convo", [("Win Level Check", 0), ("Challenge Failed", 0), ("Disqualified 2", 2)]),
-
-        // Out at sea what runs the game has its character speak
-        (SeaGameName, "Game Control", [("End Dialogue", 0), ("Needolin Cancel", 0)])
+    private static readonly (string Name, string FsmName, string[] Words)[] Characters = [
+        ("Flea Games Host NPC", "Control", ["Completed"]),
+        ("Lady Bug Large", "Convo", ["Win Level Check", "Challenge Failed", "Disqualified 2"]),
+        (SeaCharacterName, "Dialogue", ["Door Entry"])
     ];
+
+    /// <summary>
+    /// The state in which each of those characters waits to be talked to, and which they are back in once they are
+    /// through with what they say, and with what they give for it.
+    /// </summary>
+    private const string RestingStateName = "Idle";
 
     /// <summary>
     /// How a player stands in the three games of the festival: whether they have won every one of them, and the best
@@ -282,6 +290,12 @@ internal partial class MinigameCoop {
         public Func<int>? Score { get; init; }
 
         /// <summary>
+        /// What a round puts away that is not of its own place.
+        /// </summary>
+        public IEnumerable<GameObject> PutAway =>
+            Kind.PutAwayNames.Select(name => Fsm.FsmVariables.FindFsmGameObject(name).Value);
+
+        /// <summary>
         /// Whether a round of it is played and not yet decided. One whose state machine has not started, as in a room
         /// where the festival is not on, is played by nobody.
         /// </summary>
@@ -322,9 +336,25 @@ internal partial class MinigameCoop {
             "the festival will end for one player"
         );
         _hooks.Add(
-            typeof(SpawnObjectFromGlobalPool).GetMethod(nameof(SpawnObjectFromGlobalPool.OnEnter), InstanceFlags),
-            OnSpawnEnter,
-            "what a round throws out is not watched"
+            typeof(ObjectPool).GetMethod(
+                nameof(ObjectPool.Spawn),
+                BindingFlags.Static | BindingFlags.Public,
+                null,
+                [typeof(GameObject), typeof(Transform), typeof(Vector3), typeof(Quaternion), typeof(bool)],
+                null
+            ),
+            new Func<ToolCopies.SpawnMethod, GameObject, Transform, Vector3, Quaternion, bool, GameObject>(OnPoolSpawn),
+            "those who watch a round don't see what it lets out"
+        );
+        _hooks.Add(
+            typeof(SurfaceWaterSplasher).GetMethod(nameof(SurfaceWaterSplasher.DoSplashIn), InstanceFlags),
+            new Action<Action<SurfaceWaterSplasher>, SurfaceWaterSplasher>(OnSplashIn),
+            "those who watch a round don't see what falls into the water splash"
+        );
+        _hooks.Add(
+            typeof(SurfaceWaterSplasher).GetMethod("OnTriggerExit2D", InstanceFlags),
+            new Action<Action<SurfaceWaterSplasher, Collider2D>, SurfaceWaterSplasher, Collider2D>(OnSplashOut),
+            "those who watch a round don't see what leaps out of the water splash"
         );
 
         MinigameView.Received = OnViewPiece;
@@ -372,9 +402,10 @@ internal partial class MinigameCoop {
 
     /// <summary>
     /// Takes which game a member plays a round of, and their score in it. The score is their total rather than a single
-    /// point, and a message that was overtaken on the way is left out, so one that arrives late or twice can only ever
-    /// be ignored. A round that begins begins its score at nothing. Taken from whoever says it, as how they stand is
-    /// (see <see cref="_standingOf"/>): what a player said while a third one's save was being checked, when nobody is a
+    /// point, and a message that was overtaken on the way is left out, so the last one that is taken says how it is.
+    /// Before, the highest was kept, and a member who began another round was said to have the score of their last one
+    /// until they had more (the user, 12-29). Taken from whoever says it, as how they stand is (see
+    /// <see cref="_standingOf"/>): what a player said while a third one's save was being checked, when nobody is a
     /// member for a moment, was lost, and one whose round ended just then stayed hidden here until their next.
     /// </summary>
     /// <param name="player">The player who sent it.</param>
@@ -386,14 +417,8 @@ internal partial class MinigameCoop {
         }
 
         member.Sequence = update.Sequence;
-        var game = (update.Part & InGameFlag) != 0 ? update.ObjectPath : null;
-        if (game != null && game != member.Game) {
-            member.Rounds++;
-            member.Score = 0;
-        }
-
-        member.Game = game;
-        member.Score = System.Math.Max(member.Score, (int) update.Key);
+        member.Game = (update.Part & InGameFlag) != 0 ? update.ObjectPath : null;
+        member.Score = (int) update.Key;
     }
 
     /// <summary>
@@ -507,10 +532,6 @@ internal partial class MinigameCoop {
             }
 
             NoteCharacter(fsm);
-            if (fsm.gameObject.name == SeaCharacterName) {
-                _seaCharacter = fsm.gameObject;
-            }
-
             foreach (var kind in GameKinds) {
                 if (fsm.Fsm.Name != kind.FsmName) {
                     continue;
@@ -529,22 +550,29 @@ internal partial class MinigameCoop {
     }
 
     /// <summary>
-    /// Takes note of a character who runs a game, if a state machine is the one that they talk by, and has it wait
-    /// before it speaks of a round that is over (see <see cref="Characters"/>).
+    /// Takes note of a character who runs a game, if a state machine is the one that they talk by, and of when they
+    /// speak of a round that is over (see <see cref="Characters"/>).
     /// </summary>
     private void NoteCharacter(PlayMakerFSM fsm) {
         foreach (var (name, fsmName, words) in Characters) {
-            if (fsm.gameObject.name != name || fsm.Fsm.Name != fsmName ||
-                !PersonalPlaces.TryFindPlace(fsm.gameObject, out var place)) {
+            if (fsm.gameObject.name != name || fsm.Fsm.Name != fsmName) {
                 continue;
             }
 
-            _characters[place] = fsm.transform;
-            foreach (var (stateName, action) in words) {
-                var state = fsm.GetState(stateName);
-                if (state.Actions[action] is not WaitWhileAction) {
-                    state.IsSequence = true;
-                    fsm.InsertAction(stateName, new WaitWhileAction(KeepsWords), action);
+            if (name == SeaCharacterName) {
+                _seaCharacter = fsm.gameObject;
+            } else if (PersonalPlaces.TryFindPlace(fsm.gameObject, out var place)) {
+                _characters[place] = fsm.transform;
+            } else {
+                continue;
+            }
+
+            foreach (var stateName in words) {
+                if (fsm.GetState(stateName).Actions[0] is not Util.InvokeMethod) {
+                    fsm.InsertMethod(stateName, 0, () => {
+                        _offer = Offer.AfterWords;
+                        _speaker = fsm;
+                    });
                 }
             }
         }
@@ -572,8 +600,8 @@ internal partial class MinigameCoop {
     }
 
     /// <summary>
-    /// Forgets a round that the local player left before the character who runs the game spoke of it, once they are in
-    /// another room.
+    /// Forgets a round that the local player left before the character who runs the game was through with speaking of
+    /// it, and that they wanted to watch none elsewhere, once they are in another room.
     /// </summary>
     private void NoteRoom() {
         var room = SceneManager.GetActiveScene().handle;
@@ -582,7 +610,8 @@ internal partial class MinigameCoop {
         }
 
         _room = room;
-        if (_offer == Offer.AtWords) {
+        _wantsNoneElsewhere = false;
+        if (_offer == Offer.AtWords || _offer == Offer.AfterWords && _speaker == null) {
             _offer = Offer.Open;
         }
     }
@@ -836,12 +865,7 @@ internal sealed class MemberGame {
     public string? Game { get; set; }
 
     /// <summary>
-    /// How many rounds they were seen to begin, which tells one round from the next.
-    /// </summary>
-    public int Rounds { get; set; }
-
-    /// <summary>
-    /// Their score in the round being played, or in the last one.
+    /// Their score in the round being played.
     /// </summary>
     public int Score { get; set; }
 }

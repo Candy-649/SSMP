@@ -79,11 +79,6 @@ internal class KnightShown : MonoBehaviour {
     private int _heard;
 
     /// <summary>
-    /// What is set on one renderer alone.
-    /// </summary>
-    private MaterialPropertyBlock _block = null!;
-
-    /// <summary>
     /// Whether the character shows the Knight.
     /// </summary>
     public bool IsOn { get; private set; }
@@ -100,7 +95,6 @@ internal class KnightShown : MonoBehaviour {
 
     private void Awake() {
         _body = GetComponent<tk2dSpriteAnimator>();
-        _block = new MaterialPropertyBlock();
         _onCharacter = new GameObject("Knight Pieces").transform;
         _onCharacter.SetParent(transform, false);
         _inRoom = new GameObject("Knight Pieces In The Room").transform;
@@ -191,11 +185,7 @@ internal class KnightShown : MonoBehaviour {
         }
 
         _flashes = colour != null;
-        var body = GetComponent<MeshRenderer>();
-        body.GetPropertyBlock(_block);
-        _block.SetFloat(KnightLook.FlashAmountId, colour?.a ?? 0f);
-        _block.SetColor(KnightLook.FlashColourId, colour ?? Color.white);
-        body.SetPropertyBlock(_block);
+        PictureFlash.Set(GetComponent<MeshRenderer>(), colour ?? Color.clear);
     }
 
     /// <summary>
@@ -404,19 +394,6 @@ internal class KnightShown : MonoBehaviour {
                 _renderer.material.SetColor(KnightLook.TintId, Color.white);
             }
 
-            // It plays when it is told to, and not by itself as it comes
-            if (Animator != null) {
-                Animator.playAutomatically = false;
-            }
-
-            if (Particles is { } particles) {
-                var main = particles.main;
-                main.playOnAwake = false;
-                main.stopAction = ParticleSystemStopAction.None;
-                var emission = particles.emission;
-                emission.enabled = true;
-            }
-
             // The slashes, and what flies, are drawn as they are, and what glows and smokes as the local player chose
             var isThrown = original.transform.root.gameObject != KnightPieces.KnightOriginal && Animator != null;
             if (!isThrown && (original.transform.parent == null || original.transform.parent.name != SlashesName)) {
@@ -436,8 +413,7 @@ internal class KnightShown : MonoBehaviour {
 
             _renderer!.enabled = true;
             if (Particles is { } particles) {
-                particles.Stop(false, ParticleSystemStopBehavior.StopEmitting);
-                particles.Play(false);
+                LastingPiece.Start(particles);
             }
         }
 

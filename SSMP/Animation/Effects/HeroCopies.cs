@@ -407,8 +407,22 @@ internal static class HeroCopies {
     }
 
     /// <summary>
+    /// The part of a thing that is where a part of its original is, or null when it has none there.
+    /// </summary>
+    /// <param name="part">The part of the original.</param>
+    /// <param name="original">The original.</param>
+    /// <param name="thing">The thing that was made of it.</param>
+    public static Transform? SamePart(Transform part, Transform original, Transform thing) {
+        if (part == original) {
+            return thing;
+        }
+
+        return SamePart(part.parent, original, thing) is { } parent ? SameChild(parent, part) : null;
+    }
+
+    /// <summary>
     /// Makes a copy of one picture, or one particle system, of an object that only shows: without what is under it, and
-    /// without all that does something.
+    /// without all that does something. It plays as it is told to, and not by itself as it comes.
     /// </summary>
     /// <param name="original">The picture.</param>
     /// <returns>The copy, switched off and in the holder.</returns>
@@ -430,6 +444,18 @@ internal static class HeroCopies {
         }
 
         PlayUnseen(copy);
+        if (copy.TryGetComponent<tk2dSpriteAnimator>(out var animator)) {
+            animator.playAutomatically = false;
+        }
+
+        if (copy.TryGetComponent<ParticleSystem>(out var particles)) {
+            var main = particles.main;
+            main.playOnAwake = false;
+            main.stopAction = ParticleSystemStopAction.None;
+            var emission = particles.emission;
+            emission.enabled = true;
+        }
+
         return copy;
     }
 
