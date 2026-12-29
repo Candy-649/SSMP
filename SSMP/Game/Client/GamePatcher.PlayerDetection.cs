@@ -142,6 +142,7 @@ internal partial class GamePatcher {
     private void RegisterDetectionHooks() {
         _hooks.Add(typeof(GetHero), "OnEnter", OnGetHeroOnEnter);
         _hooks.Add(typeof(AlertRange), "IsHeroInRange", OnAlertRangeIsHeroInRange);
+        _hooks.Add(typeof(AlertRange), "GetUnalertTime", OnAlertRangeGetUnalertTime);
         _hooks.Add(typeof(LineOfSightDetector), "Update", OnLineOfSightDetectorUpdate);
         _hooks.Add(typeof(CheckAlertRange), "Apply", OnCheckAlertRangeApply);
     }
@@ -253,6 +254,19 @@ internal partial class GamePatcher {
         }
 
         return answer;
+    }
+
+    /// <summary>
+    /// Has a range of a piece of the world, or of a person in it, say how long none of the players has been in it, as
+    /// it says whether one of them is. The game counts that for its own player: the mushroom that comes out of the
+    /// ground at a song would go back in here while the partner stands beside it.
+    /// </summary>
+    private static float OnAlertRangeGetUnalertTime(Func<AlertRange, float> orig, AlertRange self) {
+        if (!BelongsToAnEnemy(self) && self.IsHeroInRange()) {
+            self.unalertTimer = 0f;
+        }
+
+        return orig(self);
     }
 
     /// <summary>

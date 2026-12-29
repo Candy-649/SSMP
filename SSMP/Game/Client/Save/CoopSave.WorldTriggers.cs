@@ -180,6 +180,15 @@ internal partial class CoopSave {
         new(["FlyAway Crow"], "Control", "FLY AWAY", "Deactivate", [], ["Init", "Idle L", "Idle R"],
             endsSwitchedOff: true),
 
+        // Nor are the two characters who come out where nobody was at a song played near them, and go back in once no
+        // player is near (see GamePatcher.OnAlertRangeGetUnalertTime and GamePatcher.NpcZones). Only a game whose
+        // player was in the room for the song had them out: the partner who came in later found nobody there (the
+        // user, 12-30)
+        new(["Mr Mushroom NPC"], "Control", "", "To Idle", ["Appearing", "Queue Hit"],
+            ["Hidden", "Appearing", "Disappearing"], comesOut: true),
+        new(["Slab Prisoner"], "Dialogue", "", "Sing End", ["Appear"],
+            ["Hidden", "Small Rumbling", "Appear", "Disappear"], after: "Idle", comesOut: true),
+
         // What takes the blows of every player in every game until it breaks, by a count of its own: a cage that holds
         // a creature, and the one that a trap drops on a player, which stands there until it is struck to pieces. One
         // who came in while it was struck has none of those blows in their game, so it is told as it breaks. A cage
@@ -381,9 +390,9 @@ internal partial class CoopSave {
 
     /// <summary>
     /// The one of <see cref="WorldTriggerKinds"/> by which a state machine went off here for good, or null if it is of
-    /// none of them, waits, or comes back to wait by itself. One that switches itself off as it ends forgets its state
-    /// as it goes off (it starts over when switched on), so it is known by being off, having run, while what it is in
-    /// is on. Not one that each player has to themselves.
+    /// none of them, waits, or comes back to wait by itself, but for one that is out here now. One that switches itself
+    /// off as it ends forgets its state as it goes off (it starts over when switched on), so it is known by being off,
+    /// having run, while what it is in is on. Not one that each player has to themselves.
     /// </summary>
     private static WorldTriggerKind? FindGoneOffKind(PlayMakerFSM machine) {
         var gameObject = machine.gameObject;
@@ -396,9 +405,18 @@ internal partial class CoopSave {
                     (gameObject.transform.parent is not { } parent || parent.gameObject.activeInHierarchy);
         return MatchWorldTriggerKinds(gameObject.name, machine.FsmName, null).FirstOrDefault(
             kind => fsm.GetState(kind.GoneOffStateName) != null &&
-                    (gameObject.activeInHierarchy ? IsGoneForGood(fsm, kind) : kind.EndsSwitchedOff && isOff)
+                    (!gameObject.activeInHierarchy ? kind.EndsSwitchedOff && isOff
+                        : kind.ComesOut ? IsOut(gameObject, fsm, kind)
+                        : IsGoneForGood(fsm, kind))
         );
     }
+
+    /// <summary>
+    /// Whether a character who comes out at a song is out: drawn, and in none of the states before they are.
+    /// </summary>
+    private static bool IsOut(GameObject gameObject, Fsm fsm, WorldTriggerKind kind) =>
+        gameObject.GetComponent<MeshRenderer>().enabled &&
+        Array.IndexOf(kind.WaitingStateNames, fsm.ActiveStateName) < 0;
 
     /// <summary>
     /// Whether no way leads from where the FSM of a trap is back to a state that it waits in.
@@ -546,6 +564,11 @@ internal partial class CoopSave {
             } else if (goesOff && kind.EventName.Length > 0) {
                 fsm.SendEvent(kind.EventName);
             } else {
+                if (kind.ComesOut && fsm.GetComponentInChildren<NeedolinAppearTimeline>(true) is { } wayOut) {
+                    // Out to the end: they go back in by the same way run backwards, which ends only if it was begun
+                    wayOut.currentTime = wayOut.maxTime;
+                }
+
                 fsm.SetStateAsItRuns(stateName);
             }
 
@@ -805,7 +828,8 @@ internal partial class CoopSave {
             string[] waitingStateNames,
             string? after = null,
             bool keepOffThePlayer = false,
-            bool endsSwitchedOff = false
+            bool endsSwitchedOff = false,
+            bool comesOut = false
         ) {
             NamePrefixes = namePrefixes;
             FsmName = fsmName;
@@ -816,6 +840,7 @@ internal partial class CoopSave {
             AfterStateName = after;
             KeepOffThePlayer = keepOffThePlayer;
             EndsSwitchedOff = endsSwitchedOff;
+            ComesOut = comesOut;
         }
 
         /// <summary>
@@ -879,5 +904,11 @@ internal partial class CoopSave {
         /// that it is found by being off rather than by its state.
         /// </summary>
         public bool EndsSwitchedOff { get; }
+
+        /// <summary>
+        /// Whether going off is a character coming out, who goes back to wait by themselves: one who comes into the
+        /// room is told of them for as long as they are out (see <see cref="IsOut"/>).
+        /// </summary>
+        public bool ComesOut { get; }
     }
 }
