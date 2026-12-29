@@ -178,7 +178,7 @@ internal partial class BossRoomCoop {
 
         _nextForwardTimes[key] = Time.unscaledTime + ForwardInterval;
         Logger.Info($"Passing event '{eventName}' of '{GetPath(self)}' on to the scene host");
-        Send(BossRoomUpdateKind.RoomEvent, path, "", "", "", eventName);
+        Send(BossRoomUpdateKind.RoomEvent, path, "", "", "", eventName, objectScene: room.Root.gameObject.scene.name);
 
         var shape = room.Wait?.Shape ?? GetRoomShape(room, GetLocalAnchor(room, self));
         if (room.Started || AreAllInRoom(shape)) {
@@ -205,7 +205,7 @@ internal partial class BossRoomCoop {
             return;
         }
 
-        var rootObject = ScenePath.Find(update.Path);
+        var rootObject = FindObject(update);
         if (rootObject == null) {
             return;
         }

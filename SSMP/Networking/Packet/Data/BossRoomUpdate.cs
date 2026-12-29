@@ -30,6 +30,12 @@ internal class BossRoomUpdate : IPacketData, IMadeInOrder {
     string IMadeInOrder.Scene => SceneName;
 
     /// <summary>
+    /// The name of the scene that the object is in, which may be one that is loaded into that of the room: both may have
+    /// an object of the same path. Empty for what names no object, or one that only a single scene has.
+    /// </summary>
+    public string ObjectScene { get; set; } = "";
+
+    /// <summary>
     /// What happened in the room.
     /// </summary>
     public BossRoomUpdateKind Kind { get; set; }
@@ -88,6 +94,7 @@ internal class BossRoomUpdate : IPacketData, IMadeInOrder {
         packet.Write(PlayerId);
         packet.Write(TargetId);
         packet.Write(SceneName);
+        packet.Write(ObjectScene);
         packet.Write((byte) Kind);
         packet.Write(Path);
         packet.Write(FsmName);
@@ -106,6 +113,7 @@ internal class BossRoomUpdate : IPacketData, IMadeInOrder {
         PlayerId = packet.ReadUShort();
         TargetId = packet.ReadUShort();
         SceneName = packet.ReadString();
+        ObjectScene = packet.ReadString();
         Kind = (BossRoomUpdateKind) packet.ReadByte();
         Path = packet.ReadString();
         FsmName = packet.ReadString();

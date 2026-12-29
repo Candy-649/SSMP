@@ -733,7 +733,7 @@ internal partial class BossRoomCoop {
     /// Remembers that another player got to the fight of a room with dialogue.
     /// </summary>
     private void OnReady(BossRoomUpdate update) {
-        var fsm = FindFsm(update.Path, update.FsmName);
+        var fsm = FindFsm(update);
         if (fsm == null) {
             return;
         }

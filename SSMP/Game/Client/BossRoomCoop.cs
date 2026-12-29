@@ -854,7 +854,7 @@ internal partial class BossRoomCoop {
     /// Remembers that another player reached a room.
     /// </summary>
     private void OnArrived(BossRoomUpdate update) {
-        var fsm = FindFsm(update.Path, update.FsmName);
+        var fsm = FindFsm(update);
         if (fsm == null) {
             return;
         }
@@ -885,7 +885,7 @@ internal partial class BossRoomCoop {
             return;
         }
 
-        var controller = FindFsm(update.Path, update.FsmName);
+        var controller = FindFsm(update);
         if (controller == null) {
             return;
         }
@@ -907,7 +907,7 @@ internal partial class BossRoomCoop {
             return;
         }
 
-        var gate = FindFsm(update.Path, update.FsmName);
+        var gate = FindFsm(update);
         if (gate == null || (!_closedGates.ContainsKey(gate) && !HasPendingClose(gate))) {
             return;
         }
@@ -1201,7 +1201,7 @@ internal partial class BossRoomCoop {
             }
 
             var update = check.Update;
-            var fsm = FindFsm(update.Path, update.FsmName);
+            var fsm = FindFsm(update);
             if (fsm != null && fsm.Owner is Behaviour { isActiveAndEnabled: true } &&
                 fsm.ActiveState?.Name != update.FromState && (!GetInfo(fsm).ClosesGates || IsFightRunning(fsm))) {
                 continue;
@@ -1215,7 +1215,9 @@ internal partial class BossRoomCoop {
             }
 
             Logger.Info($"'{update.Path}' started for another player, but not for the scene host");
-            Send(BossRoomUpdateKind.RoomDone, update.Path, update.FsmName, "", "", "");
+            Send(
+                BossRoomUpdateKind.RoomDone, update.Path, update.FsmName, "", "", "", objectScene: update.ObjectScene
+            );
         }
     }
 
@@ -1370,7 +1372,10 @@ internal partial class BossRoomCoop {
     /// </summary>
     private void Send(BossRoomUpdateKind kind, Fsm fsm, string fromState, string toState, string eventName) {
         if (fsm.GameObject != null) {
-            Send(kind, ScenePath.Get(fsm.GameObject.transform), MachineKeys.Of(fsm), fromState, toState, eventName);
+            Send(
+                kind, ScenePath.Get(fsm.GameObject.transform), MachineKeys.Of(fsm), fromState, toState, eventName,
+                objectScene: fsm.GameObject.scene.name
+            );
         }
     }
 
@@ -1386,7 +1391,8 @@ internal partial class BossRoomCoop {
         string toState,
         string eventName,
         string variableName = "",
-        ushort to = CoopTargets.Room
+        ushort to = CoopTargets.Room,
+        string objectScene = ""
     ) {
         if (!_netClient.IsConnected) {
             return;
@@ -1397,6 +1403,7 @@ internal partial class BossRoomCoop {
             new BossRoomUpdate {
                 TargetId = to,
                 SceneName = SceneManager.GetActiveScene().name,
+                ObjectScene = objectScene,
                 Kind = kind,
                 Path = path,
                 FsmName = fsmName,
@@ -1939,11 +1946,22 @@ internal partial class BossRoomCoop {
     }
 
     /// <summary>
-    /// Finds the FSM that every game knows by a name (see MachineKeys) on the object with the given path.
+    /// Finds the FSM that a word of another player is about: the one that every game knows by its name (see MachineKeys)
+    /// on the object that it names.
     /// </summary>
-    private static Fsm? FindFsm(string path, string key) {
-        var gameObject = ScenePath.Find(path);
-        return gameObject == null ? null : MachineKeys.Find(gameObject, key)?.Fsm;
+    private static Fsm? FindFsm(BossRoomUpdate update) {
+        var gameObject = FindObject(update);
+        return gameObject == null ? null : MachineKeys.Find(gameObject, update.FsmName)?.Fsm;
+    }
+
+    /// <summary>
+    /// Finds the object that a word of another player is about, in the scene that it is in there. By its path alone, the
+    /// one of the room was found for one of the same path in the scene loaded into it: at the end of the flea festival
+    /// each game took it that the other's player got to the step of the wrong one, and both waited for good (both logs
+    /// of 12-29, 23:33:30.872 and 23:33:38.323).
+    /// </summary>
+    private static GameObject? FindObject(BossRoomUpdate update) {
+        return ScenePath.Find(update.Path, update.ObjectScene.Length > 0 ? update.ObjectScene : null);
     }
 
     /// <summary>

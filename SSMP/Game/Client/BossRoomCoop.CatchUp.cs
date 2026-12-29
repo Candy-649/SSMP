@@ -527,7 +527,7 @@ internal partial class BossRoomCoop {
     /// the scene, so that the room catches up with its boss once the local player is in the room.
     /// </summary>
     private void OnBossEvents(BossRoomUpdate update) {
-        if (FindFsm(update.Path, update.FsmName) is not { } fsm || !GetInfo(fsm).IsController ||
+        if (FindFsm(update) is not { } fsm || !GetInfo(fsm).IsController ||
             GetBossRoom(fsm) is not { HasBossStarts: true }) {
             return;
         }

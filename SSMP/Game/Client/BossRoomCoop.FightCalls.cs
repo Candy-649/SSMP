@@ -97,7 +97,7 @@ internal partial class BossRoomCoop {
     /// player taken into it.
     /// </summary>
     private void OnFightCalled(BossRoomUpdate update) {
-        if (FindFsm(update.Path, update.FsmName) is not { } fsm || fsm.ActiveStateName != update.FromState) {
+        if (FindFsm(update) is not { } fsm || fsm.ActiveStateName != update.FromState) {
             Logger.Info($"Another player called the fight at '{update.Path}', which waits for no call here");
             return;
         }

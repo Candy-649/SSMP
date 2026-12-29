@@ -395,7 +395,7 @@ internal partial class BossRoomCoop {
             each.Path == update.Path && each.FsmName == update.FsmName &&
             string.Equals(each.SceneName, sceneName, StringComparison.OrdinalIgnoreCase)
         );
-        return story != null && FindFsm(update.Path, update.FsmName) is { GameObject: not null } fsm
+        return story != null && FindFsm(update) is { GameObject: not null } fsm
             ? GetTalkStoryVisit(fsm, story)
             : null;
     }
