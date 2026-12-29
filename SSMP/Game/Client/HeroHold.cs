@@ -97,10 +97,21 @@ internal sealed class HeroHold(bool isSafe) {
         _version = null;
         IsChangingHero = true;
         try {
-            hero.RegainControl();
+            Free(hero);
         } finally {
             IsChangingHero = false;
         }
+    }
+
+    /// <summary>
+    /// Gives control back to a hero, with no press from before left to be a move of theirs: the one that closed a box,
+    /// turned a page or ended watching made them jump. The game keeps what is pressed while they are held until they
+    /// are free, but for its own talks, which it also ends like this (InteractableBase.EnableInteraction).
+    /// </summary>
+    public static void Free(HeroController hero) {
+        hero.ResetInputQueues();
+        hero.ClearActionsInputState();
+        hero.RegainControl(allowInput: false);
     }
 
     /// <summary>

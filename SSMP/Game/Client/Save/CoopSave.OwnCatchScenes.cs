@@ -179,7 +179,7 @@ internal partial class CoopSave {
         // 21:23:04 to 21:23:11)
         EventRegister.SendEvent(EventRegisterEvents.FsmCancel, null);
         if (hero.controlReqlinquished && !HeroHold.IsTakenByGame(hero)) {
-            hero.RegainControl();
+            HeroHold.Free(hero);
             hero.StartAnimationControl();
         }
     }

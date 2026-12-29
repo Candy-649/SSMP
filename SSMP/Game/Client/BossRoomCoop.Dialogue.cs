@@ -436,10 +436,15 @@ internal partial class BossRoomCoop {
             return false;
         }
 
-        var why = SharedStepOf(fsm)?.Why ?? "every player finished its dialogue";
+        var step = SharedStepOf(fsm);
+        var why = step?.Why ?? "every player finished its dialogue";
         if (Hold(fsm, state, eventName, why, readiness.Local) is { } held) {
             held.IsAfterDialogue = true;
-            FreeHero(held);
+            held.StaysInTalk = step is { StaysInTalk: true };
+            if (!held.StaysInTalk) {
+                FreeHero(held);
+            }
+
             held.HoldStill(fsm.GameObject);
             if (GetBossRoom(fsm) is { } bossRoom) {
                 BeginRoomWait(bossRoom, null, held, fsm, false);
@@ -505,7 +510,7 @@ internal partial class BossRoomCoop {
                     // Giving control back also ends the interaction that holds the player, like the inspection that
                     // leads to the fight (HeroController.RegainControl), which goes on again when control is taken
                     freed.Interaction = InteractManager.BlockingInteractable;
-                    heroController.RegainControl();
+                    HeroHold.Free(heroController);
                     freed.RegainedControl = true;
 
                     // The game shows it again only as the roar of the boss ends the interaction by force. Where the

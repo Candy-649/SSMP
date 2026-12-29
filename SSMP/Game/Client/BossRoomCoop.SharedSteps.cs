@@ -14,9 +14,11 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// ending played for whoever talked to its host first, and the flag of its end, which reaches every save, took the
 /// ending and its reward away from the others. Now the talk with the host that leads into the ending waits until every
 /// player read to its end, as a wish does, and the end of the festival after the reward until every player took their
-/// own (the user, 11-17). Whoever gets there first can move about meanwhile, and is told that the others are waited
-/// for. So does a fight that a talk with a character leads into, whose arena another player's game would start around
-/// whoever still reads: each player goes through the talk and what comes of it by themselves.
+/// own (the user, 11-17). Whoever is through that talk first stays in it for as long as the others are in the room, as
+/// at a wish (see SharedStep.StaysInTalk).
+/// So does a fight wait that a talk with a character leads into, whose arena another player's game would start around
+/// whoever still reads: each player goes through the talk and what comes of it by themselves, and whoever is through
+/// first can move about, as before any fight.
 /// </summary>
 internal partial class BossRoomCoop {
     /// <summary>
@@ -25,7 +27,7 @@ internal partial class BossRoomCoop {
     private static readonly SharedStep[] SharedSteps = [
         new(
             "aqueduct_05_festival", "Caravan_States/Flea Festival/Flea Game - Juggling/Flea Games Host NPC", "Control",
-            "Outro Control"
+            "Outro Control", StaysInTalk: true
         ),
         new("aqueduct_05_festival", "Caravan_States", "Conditions", "Festival Outro Finish"),
         new("bay_fort_12", "Bay Smeebug Scene/Alive/Bay Smeebug", "Dialogue", "Start Battle"),
@@ -64,7 +66,13 @@ internal partial class BossRoomCoop {
     /// <param name="Path">The path in the scene of the object of its FSM.</param>
     /// <param name="FsmName">The name of its FSM.</param>
     /// <param name="StateName">The state that the step goes into.</param>
-    private record SharedStep(string SceneName, string Path, string FsmName, string StateName) {
+    /// <param name="StaysInTalk">Whether a player who is through the talk that leads into the step stays in it as they
+    /// wait, the last words before them, as at a wish, for as long as all the others are in the room. Given back like
+    /// one who waits for a fight, their character ran about under those words, and jumped at once, as the button that
+    /// turns the last page is the one that jumps (the user, 12-30).</param>
+    private record SharedStep(
+        string SceneName, string Path, string FsmName, string StateName, bool StaysInTalk = false
+    ) {
         /// <summary>
         /// Why it goes on, for the log.
         /// </summary>

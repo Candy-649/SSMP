@@ -82,6 +82,7 @@ internal partial class BossRoomCoop {
         if (held.EventName != eventName) {
             held.EventName = eventName;
             held.IsAfterDialogue = false;
+            held.StaysInTalk = false;
             held.Shape = null;
             held.Room = null;
         }
@@ -123,6 +124,12 @@ internal partial class BossRoomCoop {
             }
 
             if (IsHeldBack(fsm, state, held.EventName)) {
+                // In a talk they can't even pause, and one who is in another room, or left the game, may be long
+                if (held.StaysInTalk && !AreOthers(player => player.IsInLocalScene)) {
+                    held.StaysInTalk = false;
+                    FreeHero(held);
+                }
+
                 NotifyWaiting(held);
                 continue;
             }
@@ -155,9 +162,14 @@ internal partial class BossRoomCoop {
     /// <summary>
     /// Tells the local player that they wait, and the others that someone does, if they weren't told recently. One who
     /// is out of the room that everyone has to be in is told that a teammate waits there; one who still reads words
-    /// that they missed, or has yet to reach a trigger, hears it from the teammate's own game once that one waits.
+    /// that they missed, or has yet to reach a trigger, hears it from the teammate's own game once that one waits. In a
+    /// talk that all of them are in, all see it, as at a wish.
     /// </summary>
     private void NotifyWaiting(HeldEvent held) {
+        if (held.StaysInTalk && _playerData.Keys.All(BusyPeople.ShareATalk)) {
+            return;
+        }
+
         if (!held.IsLocalThere) {
             if (held.Shape != null) {
                 OnTeammateWaiting();
@@ -244,6 +256,11 @@ internal partial class BossRoomCoop {
         /// again.
         /// </summary>
         public bool IsAfterDialogue;
+
+        /// <summary>
+        /// Whether the local player stays in the talk that it came of as they wait (see SharedStep.StaysInTalk).
+        /// </summary>
+        public bool StaysInTalk;
 
         /// <summary>
         /// The part of its boss room that players must be in, for an event that waits for everyone to be in the room.
