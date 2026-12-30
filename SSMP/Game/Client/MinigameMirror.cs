@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using SSMP.Animation.Effects;
@@ -31,6 +32,9 @@ namespace SSMP.Game.Client;
 /// Before, only sprites were shown: the fleas that had drunk of the festival's brew flew about without what tells them
 /// from the others, their flash and the bubbles that they leave behind, a hit on one was not to be seen, and a platform
 /// stood still that shakes before it goes down (the user, 12-29).
+///
+/// What sounds in the round is told once as it starts, by its clip, and heard in the watching game from the same place;
+/// what sounds for as long as it shows, like the wings of a flea, its figure plays (see <see cref="SendSound"/>).
 ///
 /// It is sent many times a second the way the animations of a player go, which only reach the players in the same room
 /// and may be lost on the way: only what changed since the last time is sent, and the whole picture once a second, so
@@ -95,6 +99,12 @@ internal sealed class MinigameMirror {
     /// How much a piece says of each thing that flew off.
     /// </summary>
     private const int FlungLength = 22;
+
+    /// <summary>
+    /// A piece with a sound: its version and kind, the place, the name of what the game lets out to play it, or none,
+    /// the name of the clip and its length in samples, where it is (8), how loud (2) and at which pitch (2).
+    /// </summary>
+    private const byte SoundPiece = 5;
 
     /// <summary>
     /// The flag of a parts piece that is part of the whole picture.
@@ -211,6 +221,11 @@ internal sealed class MinigameMirror {
     private readonly List<(GameObject Thing, string Name)> _flung = [];
 
     /// <summary>
+    /// What of the place that is sent, and of the things that it threw out, plays sounds.
+    /// </summary>
+    private readonly List<Speaker> _speakers = [];
+
+    /// <summary>
     /// The number that the next part of a thing thrown out gets.
     /// </summary>
     private int _nextThrownNumber;
@@ -306,6 +321,14 @@ internal sealed class MinigameMirror {
     }
 
     /// <summary>
+    /// A part that plays sounds, and whether one of them was on as it was last looked at.
+    /// </summary>
+    private sealed class Speaker {
+        public required AudioSource Source;
+        public bool Sounds;
+    }
+
+    /// <summary>
     /// What a part draws.
     /// </summary>
     private struct Look {
@@ -349,6 +372,7 @@ internal sealed class MinigameMirror {
         }
 
         _sparking.Clear();
+        _speakers.Clear();
         _flung.Clear();
         _sheetNumbers.Clear();
         _sheetNames.Clear();
@@ -377,6 +401,14 @@ internal sealed class MinigameMirror {
     /// <param name="original">What the pool made it from. Its parts go by their number in this, which is the same in
     /// every game: a thing that was thrown out before has lost some since, like what played its sounds.</param>
     public void AddThrown(GameObject thing, GameObject original) {
+        if (IsSending) {
+            foreach (var source in thing.GetComponentsInChildren<AudioSource>(true)) {
+                if (source.clip != null && !_speakers.Exists(known => known.Source == source)) {
+                    _speakers.Add(new Speaker { Source = source });
+                }
+            }
+        }
+
         var isKnown = false;
         foreach (var known in _thrown) {
             if (known.Thing == thing) {
@@ -474,6 +506,10 @@ internal sealed class MinigameMirror {
                     _sendParts.Add(new Drawn { Object = part, Shaking = shaking, Number = ShakeBit | number });
                 }
 
+                if (part.TryGetComponent<AudioSource>(out var source)) {
+                    _speakers.Add(new Speaker { Source = source, Sounds = source.isPlaying });
+                }
+
                 if (part.TryGetComponent<TinkEffect>(out var tink)) {
                     var struck = (ushort) number;
                     TinkEffect.TinkEffectSpawnEvent tell = (at, turn) => send(WriteSpark(struck, at, turn));
@@ -523,7 +559,63 @@ internal sealed class MinigameMirror {
         }
 
         SendFlung(send);
+        SendStarted(send);
         SendParts(whole, camera, send);
+    }
+
+    /// <summary>
+    /// Whether a sound is of the place: played by a part of it or of a thing that it threw out, or right where a part
+    /// is that shows, as the game has a character heard who starts at a blow beside them.
+    /// </summary>
+    public bool IsHeardIn(AudioSource source) =>
+        _speakers.Exists(speaker => speaker.Source == source) ||
+        _sendParts.Exists(part => part.Object != null && part.Object.transform.position == source.transform.position);
+
+    /// <summary>
+    /// Tells of the sounds of the parts that started since the last time. The figure of a part plays those that go on
+    /// for as long as it shows.
+    /// </summary>
+    private void SendStarted(Action<byte[]> send) {
+        foreach (var speaker in _speakers) {
+            var source = speaker.Source;
+            var clip = source != null && source.isPlaying && !source.loop ? source.clip : null;
+            if (clip != null && !speaker.Sounds) {
+                SendSound(source!, clip, source!.volume, send);
+            }
+
+            speaker.Sounds = clip != null;
+        }
+    }
+
+    /// <summary>
+    /// Tells of a sound that starts in the round. Those who watched heard the player's own blows alone, and nothing of
+    /// what they hit.
+    /// </summary>
+    /// <param name="source">What plays it.</param>
+    /// <param name="clip">The sound.</param>
+    /// <param name="volume">How loud it is.</param>
+    /// <param name="send">Sends a piece of the picture.</param>
+    public void SendSound(AudioSource source, AudioClip clip, float volume, Action<byte[]> send) {
+        // A part that plays it is heard like most things are, and has now been told of
+        var speaker = _speakers.Find(known => known.Source == source);
+        if (speaker != null) {
+            speaker.Sounds = true;
+        }
+
+        var place = source.transform.position;
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write(PieceVersion);
+        writer.Write(SoundPiece);
+        writer.Write((byte) _sendPlace);
+        writer.Write(speaker != null ? "" : NameOf(source.gameObject));
+        writer.Write(clip.name);
+        writer.Write(clip.samples);
+        writer.Write(place.x);
+        writer.Write(place.y);
+        writer.Write(Mathf.FloatToHalf(volume));
+        writer.Write(Mathf.FloatToHalf(source.pitch));
+        send(stream.ToArray());
     }
 
     /// <summary>
@@ -1292,6 +1384,8 @@ internal sealed class MinigameMirror {
                 TakeSpark(piece);
             } else if (piece[1] == FlungPiece) {
                 TakeFlung(piece);
+            } else if (piece[1] == SoundPiece) {
+                TakeSound(piece);
             }
         } catch (Exception e) {
             PartSteps.Tell("take a piece of the picture of a round", e);
@@ -1353,6 +1447,29 @@ internal sealed class MinigameMirror {
             flung.transform.localScale = new Vector3(size.x, size.y, flung.transform.localScale.z);
             flung.GetComponent<Rigidbody2D>().linearVelocity = ToSize(piece, at + 18);
         }
+    }
+
+    /// <summary>
+    /// Plays a sound of the round where it is there.
+    /// </summary>
+    private void TakeSound(byte[] piece) {
+        using var reader = new BinaryReader(new MemoryStream(piece, 2, piece.Length - 2));
+        if (reader.ReadByte() != _viewPlace) {
+            return;
+        }
+
+        var name = reader.ReadString();
+        if (AudioUtil.FindClip(reader.ReadString(), reader.ReadInt32()) is not { } clip) {
+            return;
+        }
+
+        var speaker = name.Length > 0 && FindThrownLook(name, 0) is { } original
+            ? original.Spawn().GetComponent<AudioSource>()
+            : AudioUtil.GetAudioSourceObject(_viewRoot!);
+        speaker.transform.position = new Vector3(reader.ReadSingle(), reader.ReadSingle());
+        speaker.volume = Mathf.HalfToFloat(reader.ReadUInt16());
+        speaker.pitch = Mathf.HalfToFloat(reader.ReadUInt16());
+        speaker.PlayOneShot(clip);
     }
 
     private void TakeParts(byte[] piece) {
@@ -1771,6 +1888,18 @@ internal sealed class MinigameMirror {
 
         // A sprite of the game's sheets can come with a body to bump into, which a figure must not have
         RemoveColliders(copy);
+
+        // What sounds for as long as it shows, as a thing thrown out does while it flies
+        if (look.TryGetComponent<AudioSource>(out var sound) && sound.loop && sound.clip != null &&
+            (sound.playOnAwake || name != null)) {
+            var sounds = AudioUtil.AddPositionalSource(copy, sound);
+            sounds.clip = sound.clip;
+            sounds.volume = sound.volume;
+            sounds.loop = true;
+            sounds.playOnAwake = true;
+            sounds.Play();
+        }
+
         var shows = Describe(copy);
         shows.Renderer!.enabled = true;
         shows.Renderer.forceRenderingOff = false;

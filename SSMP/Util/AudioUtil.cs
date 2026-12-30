@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using GlobalSettings;
 using HutongGames.PlayMaker.Actions;
 using UnityEngine;
@@ -10,6 +11,26 @@ namespace SSMP.Util;
 /// Static class proving utilities regarding audio.
 /// </summary>
 internal static class AudioUtil {
+    /// <summary>
+    /// The clips of the game by their names and lengths, as they were last looked through.
+    /// </summary>
+    private static readonly Dictionary<(string Name, int Samples), AudioClip> Clips = new();
+
+    /// <summary>
+    /// The loaded clip of a name and a length, which tells those of one name apart, or null.
+    /// </summary>
+    public static AudioClip? FindClip(string name, int samples) {
+        if (!Clips.TryGetValue((name, samples), out var clip) || clip == null) {
+            foreach (var loaded in Resources.FindObjectsOfTypeAll<AudioClip>()) {
+                Clips[(loaded.name, loaded.samples)] = loaded;
+            }
+
+            Clips.TryGetValue((name, samples), out clip);
+        }
+
+        return clip != null ? clip : null;
+    }
+
     /// <summary>
     /// Get an audio source relative to the given GameObject.
     /// </summary>
@@ -25,16 +46,16 @@ internal static class AudioUtil {
     }
 
     /// <summary>
-    /// Adds an audio source to an object that is heard from where the object is, as the game's own sounds are: with the
-    /// positional settings of the game's default audio source.
+    /// Adds an audio source to an object that is heard from where the object is, as the game's own sounds are.
     /// </summary>
     /// <param name="gameObject">The object.</param>
+    /// <param name="like">Whose positional settings it has, or null for the game's default audio source.</param>
     /// <returns>The audio source, which plays nothing yet.</returns>
-    public static AudioSource AddPositionalSource(GameObject gameObject) {
+    public static AudioSource AddPositionalSource(GameObject gameObject, AudioSource? like = null) {
         var source = gameObject.AddComponent<AudioSource>();
         source.playOnAwake = false;
 
-        var prefab = Audio.DefaultAudioSourcePrefab;
+        var prefab = like != null ? like : Audio.DefaultAudioSourcePrefab;
         if (prefab != null) {
             source.outputAudioMixerGroup = prefab.outputAudioMixerGroup;
             source.spatialBlend = prefab.spatialBlend;

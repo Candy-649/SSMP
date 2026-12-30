@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using SSMP.Hooks;
 using SSMP.Internals;
@@ -29,11 +28,6 @@ internal class KnightSounds : AnimationEffect {
     /// The hook that hears his sounds, which stays for as long as the game runs.
     /// </summary>
     private static readonly HookSet Hooks = new();
-
-    /// <summary>
-    /// The clips of the game by their names and lengths, as they were last looked through.
-    /// </summary>
-    private static readonly Dictionary<(string Name, int Samples), AudioClip> Clips = new();
 
     /// <summary>
     /// Sends the effect info of a sound to the other players, or null before the local player is watched.
@@ -103,7 +97,7 @@ internal class KnightSounds : AnimationEffect {
         }
 
         using var reader = new BinaryReader(new MemoryStream(effectInfo!));
-        if (Find(reader.ReadString(), reader.ReadInt32()) is not { } clip) {
+        if (AudioUtil.FindClip(reader.ReadString(), reader.ReadInt32()) is not { } clip) {
             return;
         }
 
@@ -115,17 +109,4 @@ internal class KnightSounds : AnimationEffect {
 
     /// <inheritdoc/>
     public override byte[]? GetEffectInfo() => null;
-
-    /// <summary>
-    /// The clip of a name and a length, which tells those of one name of the two games apart.
-    /// </summary>
-    private static AudioClip? Find(string name, int samples) {
-        if (!Clips.ContainsKey((name, samples))) {
-            foreach (var loaded in Resources.FindObjectsOfTypeAll<AudioClip>()) {
-                Clips[(loaded.name, loaded.samples)] = loaded;
-            }
-        }
-
-        return Clips.TryGetValue((name, samples), out var clip) ? clip : null;
-    }
 }

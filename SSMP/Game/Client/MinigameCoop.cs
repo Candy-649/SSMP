@@ -356,6 +356,18 @@ internal partial class MinigameCoop {
             new Action<Action<SurfaceWaterSplasher, Collider2D>, SurfaceWaterSplasher, Collider2D>(OnSplashOut),
             "those who watch a round don't see what leaps out of the water splash"
         );
+        _hooks.Add(
+            typeof(CatchingGameCatcher).GetMethod("OnTriggerEntered", InstanceFlags),
+            new Action<
+                Action<CatchingGameCatcher, Collider2D, GameObject>, CatchingGameCatcher, Collider2D, GameObject
+            >(OnFallIntoNet),
+            "those who watch a round don't hear what falls into a net"
+        );
+        _hooks.Add(
+            typeof(AudioSource).GetMethod(nameof(AudioSource.PlayOneShot), [typeof(AudioClip), typeof(float)]),
+            new Action<Action<AudioSource, AudioClip, float>, AudioSource, AudioClip, float>(OnPlayOneShot),
+            "those who watch a round don't hear what it lets out"
+        );
 
         MinigameView.Received = OnViewPiece;
         EventHooks.HeroControllerUpdate += OnHeroControllerUpdate;

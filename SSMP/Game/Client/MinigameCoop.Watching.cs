@@ -206,9 +206,15 @@ internal partial class MinigameCoop {
     }
 
     /// <summary>
-    /// What goes into the water or comes out of it now, for as long as the game lets out its splash, or null.
+    /// What lets something out now by code of its own rather than by a state machine: what goes into the water or comes
+    /// out of it, or what catches things in nets; or null.
     /// </summary>
-    private SurfaceWaterSplasher? _splashing;
+    private Component? _lettingOut;
+
+    /// <summary>
+    /// What the round let out last, if it is there to play a sound, which the game has it do right after.
+    /// </summary>
+    private AudioSource? _sounding;
 
     /// <summary>
     /// Hook for something coming out of the pools of the game, which is shown with the round of the local player to
@@ -229,12 +235,18 @@ internal partial class MinigameCoop {
             return thing!;
         }
 
+        // The same thing comes out again and again, for one and then for another
+        _sounding = null;
         try {
             if (IsOfRound(FsmExecutionStack.ExecutingFsm?.GameObject)) {
                 _mirror.AddThrown(thing, prefab);
-            } else if (IsOfRound(CoopHits.Struck?.gameObject) || IsOfRound(_splashing?.gameObject)) {
+            } else if (IsOfRound(CoopHits.Struck?.gameObject) || IsOfRound(_lettingOut?.gameObject)) {
                 _mirror.AddLetOut(thing, prefab);
+            } else {
+                return thing;
             }
+
+            thing.TryGetComponent(out _sounding);
         } catch (Exception e) {
             PartSteps.Tell("take note of what a round lets out", e);
         }
@@ -249,14 +261,53 @@ internal partial class MinigameCoop {
     }
 
     /// <summary>
+    /// Hook for anything playing a sound once, which those who watch the round of the local player hear if it is of
+    /// the round.
+    /// </summary>
+    private void OnPlayOneShot(
+        Action<AudioSource, AudioClip, float> orig,
+        AudioSource self,
+        AudioClip clip,
+        float volumeScale
+    ) {
+        orig(self, clip, volumeScale);
+        if (!_mirror.IsSending || clip == null || self != _sounding && !_mirror.IsHeardIn(self)) {
+            return;
+        }
+
+        try {
+            _mirror.SendSound(self, clip, self.volume * volumeScale, _sendViewPiece!);
+        } catch (Exception e) {
+            PartSteps.Tell("tell of a sound of a round", e);
+        }
+    }
+
+    /// <summary>
     /// Hook for something falling into the water, which has its splash known as its own.
     /// </summary>
     private void OnSplashIn(Action<SurfaceWaterSplasher> orig, SurfaceWaterSplasher self) {
-        _splashing = self;
+        _lettingOut = self;
         try {
             orig(self);
         } finally {
-            _splashing = null;
+            _lettingOut = null;
+        }
+    }
+
+    /// <summary>
+    /// Hook for something falling into a net, which has the sounds of the net and of the score known as its own.
+    /// </summary>
+    private void OnFallIntoNet(
+        Action<CatchingGameCatcher, Collider2D, GameObject> orig,
+        CatchingGameCatcher self,
+        Collider2D what,
+        GameObject sender
+    ) {
+        _lettingOut = self;
+        try {
+            orig(self, what, sender);
+        } finally {
+            _lettingOut = null;
         }
     }
 
@@ -268,11 +319,11 @@ internal partial class MinigameCoop {
         SurfaceWaterSplasher self,
         Collider2D water
     ) {
-        _splashing = self;
+        _lettingOut = self;
         try {
             orig(self, water);
         } finally {
-            _splashing = null;
+            _lettingOut = null;
         }
     }
 
