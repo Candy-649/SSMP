@@ -56,12 +56,6 @@ internal static class PartsByClips {
     private static readonly string[] Hurt = ["Recoil", "Stun", "Death"];
 
     /// <summary>
-    /// The path of the needle that a super jump throws up, whose place across the character the needle stuck up above
-    /// is put at.
-    /// </summary>
-    private const string ThrownNeedlePath = "Special Attacks/Super Jump Needle Throw";
-
-    /// <summary>
     /// How each part goes by the clips of the character, as the hero's state machines switch it.
     /// </summary>
     private static readonly Rule[] Rules = [
@@ -581,24 +575,11 @@ internal static class PartsByClips {
 
     /// <summary>
     /// Where the game puts the needle that sticks in the roof for a super jump: at the roof that its ray straight up
-    /// from the character finds, across from where the thrown needle flew up. Nowhere when no roof is found, as the
-    /// game then lets the jump fall through.
+    /// from the character finds. Nowhere when no roof is found, as the game then lets the jump fall through.
     /// </summary>
     private static Vector3? StickInRoof(GameObject playerObject, GameObject part) {
-        var from = playerObject.transform.position;
-        var hit = Physics2D.Raycast(from, Vector2.up, 350f, TerrainMask);
-        if (hit.collider == null) {
-            return null;
-        }
-
-        // The thrown needle flies straight up from its place under the hero, which goes with the way the character faces
-        var x = from.x;
-        var thrown = HeroController.instance != null ? HeroController.instance.transform.Find(ThrownNeedlePath) : null;
-        if (thrown != null && part.transform.parent != null) {
-            x = part.transform.parent.TransformPoint(new Vector3(thrown.localPosition.x, 0f, 0f)).x;
-        }
-
-        return new Vector3(x, hit.point.y, part.transform.position.z);
+        var hit = Physics2D.Raycast(playerObject.transform.position, Vector2.up, 350f, TerrainMask);
+        return hit.collider == null ? null : new Vector3(hit.point.x, hit.point.y, part.transform.position.z);
     }
 
     /// <summary>

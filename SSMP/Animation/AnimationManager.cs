@@ -1826,6 +1826,7 @@ internal class AnimationManager {
         HeroHidden.Watch(hc);
         HeroRoomFigure.Watch(hc);
         HeroDust.Watch(hc, effectInfo => SendSubAnimation(AnimationClip.HeroDust, effectInfo));
+        HeroDust.WatchStates(hc);
         HeroHarpoon.Watch(hc, effectInfo => SendSubAnimation(AnimationClip.HeroHarpoon, effectInfo));
         HeroHit.Watch(hc, effectInfo => SendSubAnimation(AnimationClip.HeroHit, effectInfo));
         KnightSounds.Watch(effectInfo => SendSubAnimation(AnimationClip.KnightSound, effectInfo));
@@ -1855,12 +1856,6 @@ internal class AnimationManager {
         
             var shamanCancel = bindFsm.GetState("Shaman Air Cancel");
             FsmStateActionInjector.Inject(shamanCancel, OnShamanCancel);
-
-            FsmStateActionInjector.Inject(
-                bindFsm.GetState("Shaman Impact"),
-                _ => HeroDust.TellHardLanding(),
-                name: "Shaman Impact"
-            );
 
             var bindInterrupt = bindFsm.GetState("Remove Silk?");
             FsmStateActionInjector.Inject(bindInterrupt, OnBindInterrupt, 2);

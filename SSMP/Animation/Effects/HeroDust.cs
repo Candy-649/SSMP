@@ -2,8 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using EnvironmentTypes = GlobalEnums.EnvironmentTypes;
+using HutongGames.PlayMaker;
+using HutongGames.PlayMaker.Actions;
+using SSMP.Fsm;
 using SSMP.Hooks;
 using SSMP.Internals;
+using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 using Object = UnityEngine.Object;
@@ -16,10 +20,11 @@ namespace SSMP.Animation.Effects;
 /// saw it. Each time the local hero raises some, the other players are told which, and what the ground under the hero
 /// is, and their games raise the same dust under that player's character. That dust makes no sound and doesn't shake
 /// the screen or the controller: those are for the player who landed. It makes the noise that creatures hear, as the
-/// dust of the player who landed makes it in their game (see <see cref="MakeDust"/>). The dust of a landing, a jump or a
-/// dash back is said once, in the update of the frame it is raised in, with the move it goes with. The dust of running
-/// is a look of the player, said with every update of theirs while it runs (see <see cref="ILook"/>), so it stops with
-/// the first update that no longer says it runs.
+/// dust of the player who landed makes it in their game (see <see cref="MakeDust"/>). The dust of a landing, a jump or
+/// a dash back is said once, in the update of the frame it is raised in, with the move it goes with. The dust of
+/// running is a look of the player, said with every update of theirs while it runs (see <see cref="ILook"/>), so it
+/// stops with the first update that no longer says it runs. What some moves let out by themselves goes the same way
+/// (see <see cref="LettingOut"/>).
 /// </summary>
 internal class HeroDust : AnimationEffect, ILook {
     /// <summary>
@@ -34,8 +39,36 @@ internal class HeroDust : AnimationEffect, ILook {
         SoftLand,
         HardLand,
         Jump,
-        BackDash
+        BackDash,
+
+        /// <summary>
+        /// What a state of the hero lets out (see <see cref="LettingOut"/>).
+        /// </summary>
+        LetOut
     }
+
+    /// <summary>
+    /// The states of the hero's state machines that take an effect out of the game's pool themselves, of which nothing
+    /// showed on the characters of others: the burst that the bind of the Shaman crest comes down with, what bursts as
+    /// a super jump is charged, as its needle sticks in the roof and as the hero hits the roof, and the dust of the
+    /// leap of a dash attack. The place of a state in this list is what it is known by over the network, and each game
+    /// takes the effect from the state of its own hero.
+    /// </summary>
+    private static readonly (string Fsm, string State)[] LettingOut = [
+        ("Bind", "Shaman Impact"),
+        ("Superjump", "Ground Charged"),
+        ("Superjump", "Position Stick Needle Pre"),
+        ("Superjump", "Hit Roof Hard"),
+        ("Sprint", "Warrior Leap"),
+        ("Sprint", "Shaman Leap"),
+        ("Sprint", "SF Leap")
+    ];
+
+    /// <summary>
+    /// The light in the burst of a charged super jump that is larger than the whole view, which is for the screen of
+    /// the player who charged it, as the white glow of a bind is (see <see cref="BindBurst"/>).
+    /// </summary>
+    private const string ViewLightName = "flash (1)";
 
     /// <summary>
     /// How many bytes the look of the dust of running takes for each dust that runs (see <see cref="LocalLook"/>).
@@ -162,11 +195,28 @@ internal class HeroDust : AnimationEffect, ILook {
     }
 
     /// <summary>
+    /// Starts watching the states of the local hero that let something out (see <see cref="LettingOut"/>).
+    /// </summary>
+    public static void WatchStates(HeroController hero) {
+        for (var number = 0; number < LettingOut.Length; number++) {
+            var (state, index) = FindLetOut(hero, number);
+            var spawn = LetOutBy(state.Actions[index])!.Value;
+            var known = (byte) number;
+            FsmStateActionInjector.Inject(
+                state,
+                _ => Tell(Kind.LetOut, PlaceOf(spawn.Point, spawn.Offset), known),
+                index + 1,
+                "Let out"
+            );
+        }
+    }
+
+    /// <summary>
     /// The local hero lands softly, which raises a little dust where they stand.
     /// </summary>
     private static void OnSoftLanding(Action<HeroController> orig, HeroController self) {
         orig(self);
-        Send([(byte) Kind.SoftLand, (byte) PlayerData.instance.environmentType]);
+        Tell(Kind.SoftLand, self.transform.position);
     }
 
     /// <summary>
@@ -174,16 +224,51 @@ internal class HeroDust : AnimationEffect, ILook {
     /// </summary>
     private static void OnHardLanding(Action<HeroController> orig, HeroController self) {
         orig(self);
-        TellHardLanding();
+        Tell(Kind.HardLand, self.transform.position);
     }
 
     /// <summary>
-    /// Tells the other players that the local hero raises the dust of a hard landing. The bind of the Shaman crest does
-    /// too as it comes down, by its state machine, and nothing of that burst showed on their character.
+    /// Tells the other players of dust or of something let out, with where in the room it is: a character is still on
+    /// its way there as the word comes, and dust raised under it hung in the air above the ground.
     /// </summary>
-    public static void TellHardLanding() {
-        Send([(byte) Kind.HardLand, (byte) PlayerData.instance.environmentType]);
+    /// <param name="kind">What it is.</param>
+    /// <param name="place">Where it is.</param>
+    /// <param name="number">For something let out, the place of its state in <see cref="LettingOut"/>.</param>
+    private static void Tell(Kind kind, Vector2 place, byte number = 0) {
+        var info = new byte[11];
+        info[0] = (byte) kind;
+        info[1] = (byte) PlayerData.instance.environmentType;
+        info[2] = number;
+        BitConverter.GetBytes(place.x).CopyTo(info, 3);
+        BitConverter.GetBytes(place.y).CopyTo(info, 7);
+        Send(info);
     }
+
+    /// <summary>
+    /// A state that lets something out, by its place in <see cref="LettingOut"/>, and which of its actions does.
+    /// </summary>
+    private static (FsmState State, int Index) FindLetOut(HeroController hero, int number) {
+        var (fsm, name) = LettingOut[number];
+        var state = hero.gameObject.LocateMyFSM(fsm).GetState(name);
+        return (state, Array.FindIndex(state.Actions, action => LetOutBy(action) != null));
+    }
+
+    /// <summary>
+    /// What an action takes out of the game's pool, what it puts it at and how far from there, or null if it takes
+    /// nothing.
+    /// </summary>
+    private static (FsmGameObject Prefab, FsmGameObject Point, FsmVector3 Offset)? LetOutBy(FsmStateAction action) =>
+        action switch {
+            SpawnObjectFromGlobalPool spawn => (spawn.gameObject, spawn.spawnPoint, spawn.position),
+            SpawnObjectFromGlobalPoolV2 spawn => (spawn.gameObject, spawn.spawnPoint, spawn.position),
+            _ => null
+        };
+
+    /// <summary>
+    /// Where the game puts what comes out at an object, some way from it.
+    /// </summary>
+    private static Vector3 PlaceOf(FsmGameObject point, FsmVector3 offset) =>
+        point.Value.transform.position + (offset.IsNone ? Vector3.zero : offset.Value);
 
     /// <summary>
     /// The Knight of the local player raises something: he lands with the dust that Hornet lands with, which the mod
@@ -193,9 +278,9 @@ internal class HeroDust : AnimationEffect, ILook {
     public static void OnKnightRaises(GameObject prefab) {
         var hero = HeroController.instance;
         if (prefab == hero.softLandingEffectPrefab) {
-            Send([(byte) Kind.SoftLand, (byte) PlayerData.instance.environmentType]);
+            Tell(Kind.SoftLand, hero.transform.position);
         } else if (prefab == hero.hardLandingEffectPrefab) {
-            TellHardLanding();
+            Tell(Kind.HardLand, hero.transform.position);
         }
     }
 
@@ -351,11 +436,15 @@ internal class HeroDust : AnimationEffect, ILook {
 
         var ground = (EnvironmentTypes) effectInfo[1];
         switch ((Kind) effectInfo[0]) {
-            case Kind.SoftLand:
-                RaiseLanding(hero.softLandingEffectPrefab, playerObject, ground);
+            case Kind.SoftLand when effectInfo.Length >= 11:
+                RaiseAt(hero.softLandingEffectPrefab, playerObject, ground, effectInfo);
                 break;
-            case Kind.HardLand:
-                RaiseLanding(hero.hardLandingEffectPrefab, playerObject, ground);
+            case Kind.HardLand when effectInfo.Length >= 11:
+                RaiseAt(hero.hardLandingEffectPrefab, playerObject, ground, effectInfo);
+                break;
+            case Kind.LetOut when effectInfo.Length >= 11:
+                var (state, index) = FindLetOut(hero, effectInfo[2]);
+                RaiseAt(LetOutBy(state.Actions[index])!.Value.Prefab.Value, playerObject, ground, effectInfo);
                 break;
             case Kind.Jump when effectInfo.Length >= 10:
                 RaiseJump(
@@ -440,13 +529,21 @@ internal class HeroDust : AnimationEffect, ILook {
     }
 
     /// <summary>
-    /// Raises the dust of a landing under another player's character, picked for their ground: the dust reads the
-    /// ground from the local player's data, which is theirs for that moment.
+    /// Raises the dust of a landing of another player, or what they let out, where it is in their game (see
+    /// <see cref="Tell"/>), picked for their ground: the dust reads the ground from the local player's data, which is
+    /// theirs for that moment.
     /// </summary>
-    private static void RaiseLanding(GameObject? prefab, GameObject playerObject, EnvironmentTypes ground) {
-        var dust = MakeDust(prefab, playerObject, playerObject.transform.position);
+    private static void RaiseAt(GameObject? prefab, GameObject playerObject, EnvironmentTypes ground, byte[] info) {
+        var place = playerObject.transform.position;
+        place.x = BitConverter.ToSingle(info, 3);
+        place.y = BitConverter.ToSingle(info, 7);
+        var dust = MakeDust(prefab, playerObject, place);
         if (dust == null) {
             return;
+        }
+
+        if (dust.transform.Find(ViewLightName) is { } light) {
+            light.gameObject.SetActive(false);
         }
 
         var playerData = PlayerData.instance;
