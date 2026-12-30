@@ -1390,7 +1390,7 @@ internal partial class CoopSave {
     /// </summary>
     /// <param name="action">The action the prompt is about.</param>
     /// <returns>The name to show.</returns>
-    private static string PromptKeyName(PlayerAction action) {
+    internal static string PromptKeyName(PlayerAction action) {
         var binding = action.GetKeyOrMouseBinding();
         var key = InputHandler.KeyOrMouseBinding.IsNone(binding) ? null : binding.Key.ToString();
 

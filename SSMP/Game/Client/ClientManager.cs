@@ -1909,6 +1909,12 @@ internal class ClientManager {
         // With the visit of the room that this game started, which the members take with the server's word of the room
         // the local player is in (see CoopSave.RoomVisits)
         _coopSave.TellStartedVisit();
+
+        // Nothing else in the game says which key opens the chat (the user, 12-30)
+        if (RoomsEntered == 1) {
+            var key = CoopSave.PromptKeyName(_modSettings.Keybinds.OpenChat);
+            UiManager.InternalChatBox.AddMessage(Lang.Pick($"Press {key} to open the chat", $"按 {key} 打开聊天框"));
+        }
     }
 
     /// <summary>
