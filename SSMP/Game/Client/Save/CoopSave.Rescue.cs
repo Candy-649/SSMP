@@ -1236,17 +1236,13 @@ internal partial class CoopSave {
         Logger.Info($"{name} went down as well, so this wait is over and the game's own death plays out for everyone");
 
         // Knocked out in a spar, everyone down is the spar lost, which the game ends where it wakes a beaten player
-        // rather than at a bench
+        // rather than at a bench. Of the way to the bench nothing is said (the user, 12-31).
         if (rescue.KnockedOut) {
             Chat(Lang.Pick(
                 $"{name} went down as well, so the spar is lost.",
                 $"{name} 也倒下了，这场切磋输了。"
             ));
-
-            return;
         }
-
-        Chat(Lang.Pick($"{name} died as well, so it's back to the bench.", $"{name} 也死了，一起回长椅。"));
     }
 
     /// <summary>

@@ -210,6 +210,13 @@ internal static class FigureBodyRules {
     ];
 
     /// <summary>
+    /// The state machines that each player sets off for themselves alone, though their actions look like a mechanism's:
+    /// the gates of coral that shut behind whoever climbs past them, one after another. Shut by the body of a partner
+    /// who was faster, they struck the player behind and shut the way up for good (the user, 12-31).
+    /// </summary>
+    private static readonly FsmRule[] OwnFsms = [new("BG Control", ["Battle Gate Coral"])];
+
+    /// <summary>
     /// What a state machine of the room must be to be a checked mechanism: its name, how the name of its object starts,
     /// and, where those are not enough to tell it from others, how the name of the object's parent starts and an action
     /// that the state it waits in, Idle, must have, as it is written in it.
@@ -637,10 +644,11 @@ internal static class FigureBodyRules {
 
     /// <summary>
     /// Whether a state machine may hear the touches of the bodies: a checked mechanism (see <see cref="Fsms"/>), or one
-    /// that has started, is no part of a creature, of a boss room, of an arena, of an NPC, of a place that each player
-    /// has to themselves, of a zone that counts every player or of a trap that the setter's game tells the others of,
-    /// and does nothing to the local player's own things as its actions are written, nor sends to a state machine that
-    /// does (see <see cref="ActsOnLocalPlayer"/>). One that has not started is kept for now, and asked again later.
+    /// that is not each player's own (see <see cref="OwnFsms"/>), has started, is no part of a creature, of a boss
+    /// room, of an arena, of an NPC, of a place that each player has to themselves, of a zone that counts every player
+    /// or of a trap that the setter's game tells the others of, and does nothing to the local player's own things as
+    /// its actions are written, nor sends to a state machine that does (see <see cref="ActsOnLocalPlayer"/>). One that
+    /// has not started is kept for now, and asked again later.
     /// </summary>
     /// <param name="machine">The state machine.</param>
     /// <param name="started">Whether it had started, or is a checked mechanism.</param>
@@ -653,6 +661,11 @@ internal static class FigureBodyRules {
         if (Fsms.Any(rule => rule.Matches(machine))) {
             HeardBy[machine] = true;
             return true;
+        }
+
+        if (OwnFsms.Any(rule => rule.Matches(machine))) {
+            HeardBy[machine] = false;
+            return false;
         }
 
         if (machine.Fsm is not { Started: true } fsm) {
