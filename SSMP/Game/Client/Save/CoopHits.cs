@@ -624,9 +624,11 @@ internal partial class CoopHits {
         RegisterLossHooks();
         RegisterOwnTagHooks();
         RegisterBreakHooks();
+        RegisterBreakerHooks();
         RegisterNoiseHooks();
         RegisterCannonHooks();
         RegisterPushHooks();
+        RegisterRollingHooks();
         RegisterSilkGotHooks();
         RegisterKnightHooks();
         TakesFromLine = TakeFromLine;
@@ -1215,8 +1217,8 @@ internal partial class CoopHits {
     /// takes it to as it blocks (see CoopSave.AnswersABlock).</item>
     /// </list>
     /// A clash and a parry stood only the game of the player who struck still before: the partner's game stood still at
-    /// the knight's parry of the user's blow too, which looked as if she had struck it, and was kept from it (her log
-    /// of 11-19, 20:39:42.224; the user). They stand every game still now (the user, 12-04). A hurt stands only the
+    /// the knight's parry of the user's blow too, which looked as if the partner had struck it, and was kept from it
+    /// (both logs of 11-19, 20:39:42.224). They stand every game still now (the user, 12-04). A hurt stands only the
     /// hurt player's game still, half as long while others play the save (see <see cref="HurtMoment"/>). A blow of a
     /// bind with the Witch crest stands every game still, told like a clash (see <see cref="OnFreezeMoment"/>).
     /// </summary>
@@ -1412,8 +1414,8 @@ internal partial class CoopHits {
     /// Lets the hit that a hook held back go the way of every hit of an attack (<see cref="OnDamagerHit"/>). While the
     /// needle of the harpoon is hooked into a thing that takes hits, the thing keeps the last hit that came instead of
     /// taking it, and takes it as the hook ends, straight and through no attack. So the hit stayed in the game of the
-    /// player who hooked it: a crust tree struck by the harpoon grew its spikes in that game alone (her log 15:11:16,
-    /// the needle and the dash on 'coral_crust_tree (8)' held and not sent, and the spikes up in her game only). A hit
+    /// player who hooked it: a crust tree struck by the harpoon grew its spikes in that game alone (the partner's
+    /// log, 15:11:16, the needle and the dash on 'coral_crust_tree (8)' held and not sent). A hit
     /// of the partner replayed here while the local player hooks the same thing comes from no attack, and the game
     /// takes it as before.
     /// </summary>
@@ -1486,9 +1488,11 @@ internal partial class CoopHits {
 
             // The local player's own hit: one that the game counts as the hero's, or one of the needle that a throw
             // left in the room, which the game doesn't (the user, 10-26: a lamp that the needle struck broke in the
-            // game of the player who threw it only). A creature that every game runs by itself also counts what the
-            // local player threw or set with a tool, as any creature does (see OwnCreatures).
+            // game of the player who threw it only), nor what they run through (see OnBreaker). A creature that every
+            // game runs by itself also counts what the local player threw or set with a tool, as any creature does
+            // (see OwnCreatures).
             var own = hit.IsHeroDamage || HeroHarpoon.IsLocalNeedlePart(hit.Source.transform) ||
+                      IsOwnBreaker(hit.Source) ||
                       (component is HealthManager ownHealth
                           ? OwnCreatures.OwningHealth(ownHealth) != null
                           : OwnCreatures.Has(component.gameObject)) &&

@@ -77,22 +77,22 @@ internal static class FigureBodyRules {
         "EndBeta", "HazardRespawnTrigger", "RespawnTrigger", "SceneTransitionZoneBase", "ScenePreloader",
         "TransitionPoint",
 
-        // What asks the local player something or gives them something: prompts, characters to talk to, boards,
-        // orbs of memory, the items and the money on the floor, what heals, benches, their saved data
+        // What asks the local player something or gives them something: prompts, characters to talk to, boards, the
+        // items and the money on the floor, what heals, benches, their saved data
         "AntRegion", "BellBench", "CollectableItemPickup", "CurrencyObjectBase", "DreamPlant", "DreamPlantOrb",
-        "DropCrystal", "GlobControl", "InteractableBase", "LifebloodGlob", "MemoryOrb", "SetPlayerDataBool",
+        "DropCrystal", "GlobControl", "InteractableBase", "LifebloodGlob", "SetPlayerDataBool",
 
         // What the mod runs for every player another way: the creatures' ranges, what wakes them and what attacks from
         // them, what is left of a creature that brings out more, arenas and the doors of boss rooms, lifts, trapdoors,
         // the falling cogs, the heat lamps, races and catching games, the bubbles to bounce off, the kelp's pushes, the
-        // lava, the trip wires, the breaks that another player's game tells of, what kills creatures at once, the blows
-        // of what hurts creatures
+        // lava, the trip wires, the breaks, the stars of memories and the leaves on the water that the game of another
+        // player tells of, what kills creatures at once, the blows of what hurts creatures
         "ActivateChildrenOnContact", "AlertRange", "BatchKillEvent", "BattleScene", "BossDoorCage",
         "BossDoorCompletionStates", "BossDoorTargetLock", "BossSequenceBindingsDoor", "BossSequenceDoor", "BossStatue", "BossStatueDreamToggle", "BossStatueExtraFlashEffect",
         "BossStatueFlashEffect", "BossStatueLever", "BounceBubble", "BreakableBreaker", "BreakableInfectedVine",
         "BreakableObject", "BreakablePoleTopLand", "BreakableTriggerBreak", "BridgeLever", "CatchingGameCatcher",
         "CorpseHatcher", "CorpseZomHive", "DamageEnemies", "EnemyWakeRegion", "GrimmEnemyRange", "GrimmballControl",
-        "LavaBox", "LiftControl", "LiftPlatform", "RangeAttackGroup", "RangeAttacker",
+        "LavaBox", "LiftControl", "LiftPlatform", "LilyPad", "MemoryOrb", "RangeAttackGroup", "RangeAttacker",
         "SandRegionCollisionBreakable", "SpikeCogFall", "SprintRaceLapMarker", "SwimBumpResponse", "ToolRing",
         "Trapdoor", "TripWire", "WeaverHeatLamp", "WeaverLift", "WeaverLiftButton",
 
@@ -208,13 +208,6 @@ internal static class FigureBodyRules {
         new("Control", ["Activation Region"], parent: "Masked Squid Control"),
         new("Control", ["Detector"], parent: "Message Controller")
     ];
-
-    /// <summary>
-    /// The state machines that each player sets off for themselves alone, though their actions look like a mechanism's:
-    /// the gates of coral that shut behind whoever climbs past them, one after another. Shut by the body of a partner
-    /// who was faster, they struck the player behind and shut the way up for good (the user, 12-31).
-    /// </summary>
-    private static readonly FsmRule[] OwnFsms = [new("BG Control", ["Battle Gate Coral"])];
 
     /// <summary>
     /// What a state machine of the room must be to be a checked mechanism: its name, how the name of its object starts,
@@ -644,11 +637,10 @@ internal static class FigureBodyRules {
 
     /// <summary>
     /// Whether a state machine may hear the touches of the bodies: a checked mechanism (see <see cref="Fsms"/>), or one
-    /// that is not each player's own (see <see cref="OwnFsms"/>), has started, is no part of a creature, of a boss
-    /// room, of an arena, of an NPC, of a place that each player has to themselves, of a zone that counts every player
-    /// or of a trap that the setter's game tells the others of, and does nothing to the local player's own things as
-    /// its actions are written, nor sends to a state machine that does (see <see cref="ActsOnLocalPlayer"/>). One that
-    /// has not started is kept for now, and asked again later.
+    /// that has started, is no part of a creature, of a boss room, of an arena, of an NPC, of a place that each player
+    /// has to themselves, of a zone that counts every player or of a trap that the setter's game tells the others of,
+    /// and does nothing to the local player's own things as its actions are written, nor sends to a state machine that
+    /// does (see <see cref="ActsOnLocalPlayer"/>). One that has not started is kept for now, and asked again later.
     /// </summary>
     /// <param name="machine">The state machine.</param>
     /// <param name="started">Whether it had started, or is a checked mechanism.</param>
@@ -661,11 +653,6 @@ internal static class FigureBodyRules {
         if (Fsms.Any(rule => rule.Matches(machine))) {
             HeardBy[machine] = true;
             return true;
-        }
-
-        if (OwnFsms.Any(rule => rule.Matches(machine))) {
-            HeardBy[machine] = false;
-            return false;
         }
 
         if (machine.Fsm is not { Started: true } fsm) {

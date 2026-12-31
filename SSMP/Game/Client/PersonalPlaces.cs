@@ -108,8 +108,22 @@ internal static class PersonalPlaces {
         // The ice crystals that float on the icy water of the peaks, which a player can't stand on but strikes from
         // above to bounce off, and which form again a few seconds after they shatter (the user, 10-26). A strike of the
         // partner shattered them here too
-        "Float Crystal"
+        "Float Crystal",
+
+        // The gates of coral that shut one after another behind whoever climbs up a shaft (see OnlyAtTheTop), and the
+        // spears that drive the players up it, which start over for the one whom they strike (see CoopSave.CoralShaft).
+        // Shut by the body of a partner who was faster, the gates struck the player behind and shut the way up for good
+        // (the user, 12-31)
+        "Battle Gate Coral",
+        "End Scene",
+        "End Spikes "
     ];
+
+    /// <summary>
+    /// What of <see cref="Things"/> is one only where nothing in the room is above it, by how the names start: gates of
+    /// the same name shut the players in for the fights below that shaft, and those are shared.
+    /// </summary>
+    private static readonly string[] OnlyAtTheTop = ["Battle Gate Coral"];
 
     /// <summary>
     /// What starts like one of <see cref="Things"/> but is shared all the same: the giant crystal creatures, which
@@ -125,7 +139,10 @@ internal static class PersonalPlaces {
     /// user, 10-25).
     /// </summary>
     private static readonly Dictionary<string, string> ThingRooms = new() {
-        ["Bone Goomba Bounce Fly"] = "Abyss_09"
+        ["Bone Goomba Bounce Fly"] = "Abyss_09",
+        ["Battle Gate Coral"] = "Memory_Coral_Tower",
+        ["End Scene"] = "Memory_Coral_Tower",
+        ["End Spikes "] = "Memory_Coral_Tower"
     };
 
     /// <summary>
@@ -399,7 +416,9 @@ internal static class PersonalPlaces {
 
             top.GetComponentsInChildren(true, Parts);
             foreach (var part in Parts) {
-                if (!IsThing(part.name, room)) {
+                if (!IsThing(part.name, room) || part.parent != null && Array.Exists(
+                        OnlyAtTheTop, start => part.name.StartsWith(start, StringComparison.Ordinal)
+                    )) {
                     continue;
                 }
 

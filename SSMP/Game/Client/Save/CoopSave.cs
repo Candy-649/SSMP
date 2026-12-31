@@ -220,7 +220,9 @@ internal partial class CoopSave {
             // player off once they hang on it
             ("throw the local player off a pole that bent", UpdatePendingPoleThrow),
             // Also once the partner is gone, so that a wall they broke shows broken here once it stands still
-            ("show what waited to break", ShowWaitingBreaks)
+            ("show what waited to break", ShowWaitingBreaks),
+            // Also once the partner is gone, so that a star that they touched is taken here once it is out
+            ("take the stars that other players touched", UpdateOrbsTouched)
         ];
         _partsOfCreatures = [
             // Also once the partner is gone, so that a creature that waited here for a step of the scene host's goes on
@@ -369,6 +371,8 @@ internal partial class CoopSave {
         RegisterUntilRestHooks();
         RegisterGrassHook();
         RegisterRockHook();
+        RegisterMemoryOrbHook();
+        RegisterRaceHooks();
         RegisterRestHooks();
         RegisterSpikedCogHooks();
         RegisterPodSequenceHooks();
@@ -391,6 +395,7 @@ internal partial class CoopSave {
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += LetGoOfTheFrame;
         EventHooks.UIManagerReturnToMainMenu += OnReturnToMainMenu;
         SceneManager.activeSceneChanged += OnActiveSceneChanged;
+        global::GameManager.SceneTransitionBegan += OnTransitionBegan;
         SceneManager.sceneLoaded += OnWorldSceneLoaded;
         SceneManager.sceneUnloaded += OnWorldSceneUnloaded;
         _uiManager.HostBeforeSaveStoppedEvent += OnHostBeforeSaveStopped;
@@ -635,7 +640,7 @@ internal partial class CoopSave {
             return;
         }
 
-        if (_raceFsm != null && fsmEvent != null) {
+        if (_race != null && fsmEvent != null) {
             try {
                 if (HoldsRaceEvent(self, fsmEvent)) {
                     return;
@@ -719,6 +724,9 @@ internal partial class CoopSave {
         // The player character that the scene of a catch held is gone with the room (see LeaveCatchScene)
         _catchScene = null;
 
+        // What another player touched in this save goes into no other
+        _orbsTouched.Clear();
+
         // Here rather than on the first frame of the next session: a hello that comes in between would be answered as
         // though the save loaded again were still a normal save (Check.cs, OnHello)
         _declinedSlot = -1;
@@ -773,6 +781,7 @@ internal partial class CoopSave {
         _picks.Clear();
         _placesByPlayer.Clear();
         _reachesOthers.Clear();
+        _setsOffAtAPlayer.Clear();
         _toldInARow.Clear();
         _searches.Clear();
         _searching.Clear();
@@ -789,6 +798,10 @@ internal partial class CoopSave {
         _ownPaths.Clear();
         _earlyBefore.Clear();
         _foughtAt.Clear();
+        _stoodApart.Clear();
+        _knockedUntil.Clear();
+        _picksByGround.Clear();
+        _goesFromPointToPoint.Clear();
         _askedAt.Clear();
         _goesRound.Clear();
         _flipsCreature.Clear();
@@ -1069,9 +1082,11 @@ internal partial class CoopSave {
         // Not the ones about joining a host from the menu, which read nothing of the loaded save: a host on a ride who
         // held the first answer to a join kept the joining player waiting, and after ten seconds of that they are told
         // nobody answered and offered their save as it is
-        // Nor the visits of the rooms, which the next room goes by as it loads (see CoopSave.RoomVisits)
+        // Nor the visits of the rooms, what time rolled and what is gone until the next rest, which the next room goes
+        // by as it loads (see CoopSave.RoomVisits, CoopSave.TimeRolls and CoopSave.UntilRest)
         if (IsSaveOutOfRoom() && update.Kind is not (CoopSaveUpdateKind.HostSaveRequest or CoopSaveUpdateKind.HostSave
-                or CoopSaveUpdateKind.WaitingRoomReady or CoopSaveUpdateKind.RoomVisit)) {
+                or CoopSaveUpdateKind.WaitingRoomReady or CoopSaveUpdateKind.RoomVisit
+                or CoopSaveUpdateKind.TimeRolls or CoopSaveUpdateKind.UntilRest or CoopSaveUpdateKind.Rested)) {
             if (_updatesOutOfRoom.Count == 0) {
                 var scene = SceneUtil.GetCurrentSceneName();
                 Logger.Info($"Keeping the updates of other players for the next room while '{scene}' plays");
@@ -1259,6 +1274,9 @@ internal partial class CoopSave {
             case CoopSaveUpdateKind.RoomVisit:
                 OnRoomVisit(player, update);
                 break;
+            case CoopSaveUpdateKind.TimeRolls:
+                OnTimeRolls(player, update);
+                break;
             case CoopSaveUpdateKind.SkillSeeds:
                 // The seeds that a player's game rolled for their Rune Rage, which its copy here plays from
                 NamedSeeds.Read(update.Bytes, RuneRolls.CastStart((ushort) update.Key));
@@ -1342,6 +1360,9 @@ internal partial class CoopSave {
             case CoopSaveUpdateKind.UntilRest:
                 OnUntilRest(player, update);
                 break;
+            case CoopSaveUpdateKind.Rested:
+                OnRested(player);
+                break;
             case CoopSaveUpdateKind.CameToRest:
                 OnCameToRest(player, update);
                 break;
@@ -1363,8 +1384,11 @@ internal partial class CoopSave {
             case CoopSaveUpdateKind.CutGrass:
                 OnCutGrass(player, update);
                 break;
-            case CoopSaveUpdateKind.Cart:
-                CoopHits.OnCart(player, update);
+            case CoopSaveUpdateKind.Rolling:
+                CoopHits.OnRolling(player, update);
+                break;
+            case CoopSaveUpdateKind.MemoryOrb:
+                OnMemoryOrb(player, update);
                 break;
             case CoopSaveUpdateKind.JournalKill:
                 OnJournalKillElsewhere(player, update);
@@ -2037,6 +2061,12 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// The marker of the loaded save, also while it plays a scene that is no room (see <see cref="IsSaveOutOfRoom"/>),
+    /// or null if no save is loaded or it isn't a co-op save.
+    /// </summary>
+    private CoopSaveMarker? GetLoadedMarker() => GetCurrentMarker() ?? GetMarker(_sessionSlot);
+
+    /// <summary>
     /// Whether a player is a member of a co-op save: they have the save key of one of its members, or the name of one,
     /// because a member who plays on another computer has another save key.
     /// </summary>
@@ -2493,8 +2523,9 @@ internal partial class CoopSave {
     /// </summary>
     private void Send(CoopSaveUpdate update) {
         update.Frame = (uint) Time.frameCount;
-        if (update.Kind is CoopSaveUpdateKind.WorldChange or CoopSaveUpdateKind.WishChange or
-            CoopSaveUpdateKind.Interaction or CoopSaveUpdateKind.WishTurnIn or CoopSaveUpdateKind.SharedPurchase) {
+        if (update.Kind is CoopSaveUpdateKind.WorldChange or CoopSaveUpdateKind.TimeRolls or
+            CoopSaveUpdateKind.WishChange or CoopSaveUpdateKind.Interaction or CoopSaveUpdateKind.WishTurnIn or
+            CoopSaveUpdateKind.SharedPurchase) {
             update.Sequence = NextChangeSequence();
             StampLocalChanges(update);
         } else if (update is { Kind: CoopSaveUpdateKind.DeliveryBreak, PartCount: DeliveryBreakReport }) {

@@ -656,11 +656,8 @@ internal partial class GamePatcher {
     }
 
     /// <summary>
-    /// Takes a player who went down, or out of the room, away from every enemy that had settled on them.
-    ///
-    /// Leaving them off the list of people worth going after is not enough on its own: an enemy no longer keeps them
-    /// (KeepsTarget), but what it aims at for it aims at the one it settled on until it settles on someone else, and
-    /// here that would mean more hitting of a player who is already down.
+    /// Takes a player who went out of the room, or into a film of the game, away from every enemy that had settled on
+    /// them, one that makes a move at them as well (see <see cref="LetGoOfPlayerDown"/>).
     /// </summary>
     /// <param name="player">The player to take away.</param>
     public static void ForgetPlayerAsTarget(GameObject? player) {
@@ -668,8 +665,29 @@ internal partial class GamePatcher {
             return;
         }
 
-        ForgetWoundAnswersBackTo(player);
+        var holding = MovesAtPlayers.Where(move => move.Player == player)
+            .Select(move => GetEnemyTargetOwner(move.Fsm.GameObject)).OfType<GameObject>().ToHashSet();
         MovesAtPlayers.RemoveAll(move => move.Player == player);
+        LetGoOfPlayerDown(player);
+
+        // Those that made a move at them as they went down were let go of then but for what they aim at
+        PointPartsNow(holding);
+    }
+
+    /// <summary>
+    /// Takes a player who went down away from every enemy that had settled on them. One that makes a move at them, like
+    /// the catch that struck them down, goes on after them until it is through (see <see cref="MovesAtPlayers"/>), as
+    /// in a game alone: let go of at once, which each game comes to at another moment, a boss sprang back from the
+    /// player whom its combo had killed in the one game, and from the partner in the other, and stood 18.7 apart (the
+    /// user's log of 12-31, 22:41:09.9 to 22:41:11.3).
+    ///
+    /// Leaving them off the list of people worth going after is not enough on its own: an enemy no longer keeps them
+    /// (KeepsTarget), but what it aims at for it aims at the one it settled on until it settles on someone else, and
+    /// here that would mean more hitting of a player who is already down.
+    /// </summary>
+    /// <param name="player">The player to take away.</param>
+    public static void LetGoOfPlayerDown(GameObject player) {
+        ForgetWoundAnswersBackTo(player);
         TurnOwnCreaturesAwayFrom(player);
         List<int>? owners = null;
         foreach (var pair in EnemyApprovedTargets) {
@@ -721,12 +739,21 @@ internal partial class GamePatcher {
             }
         }
 
-        if (turned.Count == 0) {
+        PointPartsNow(turned);
+    }
+
+    /// <summary>
+    /// Points what the state machines of creatures and of their parts do now that aims at a player at the player whom
+    /// each creature goes after (see <see cref="PointNow"/>).
+    /// </summary>
+    /// <param name="owners">The creatures.</param>
+    private static void PointPartsNow(HashSet<GameObject> owners) {
+        if (owners.Count == 0) {
             return;
         }
 
         foreach (var part in Entity.OwnCreatures.AllWithMachines()) {
-            if (part == null || GetEnemyTargetOwner(part) is not { } owner || !turned.Contains(owner)) {
+            if (part == null || GetEnemyTargetOwner(part) is not { } owner || !owners.Contains(owner)) {
                 continue;
             }
 
@@ -1373,10 +1400,27 @@ internal partial class GamePatcher {
     ];
 
     /// <summary>
+    /// Points what of an action of the kinds that look at a player (see <see cref="ActionRegistry.IsRetargeted"/>)
+    /// looks at one - its turn to them, a distance, an angle, a chase - at another, until its aims are given back (see
+    /// <see cref="GiveBackAims"/>): in a catch of another player, at the figure of the one caught (see Save.KeptOff).
+    /// </summary>
+    /// <param name="action">The action.</param>
+    /// <param name="player">The player.</param>
+    /// <returns>Whether it looks at them now.</returns>
+    internal static bool PointLooks(FsmStateAction action, GameObject player) {
+        if (!ActionRegistry.IsRetargeted(action.GetType().Name)) {
+            return false;
+        }
+
+        RetargetFsmActionGameObjectFields(action, player, onlyWherePlayer: true);
+        return PointsAt(action, player);
+    }
+
+    /// <summary>
     /// Gives every field of an action that was pointed at a player back what it held (see <see cref="PointAim"/>).
     /// </summary>
     /// <param name="action">The action.</param>
-    private static void GiveBackAims(FsmStateAction action) {
+    internal static void GiveBackAims(FsmStateAction action) {
         foreach (var field in GetFsmGameObjectFields(action.GetType())) {
             if (field.GetValue(action) is FsmGameObject current) {
                 PointAim(action, field, null, current, null);

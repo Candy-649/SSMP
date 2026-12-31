@@ -179,6 +179,8 @@ internal partial class CoopSave {
     /// summoner of the fights with the giant bone flyer sent out one of its creatures there, and those after it, until
     /// this game's summoner sends it out, or for <see cref="SummonWait"/> at most (see CoopSave.OwnSummoners): taken at
     /// once, it sent the creature out of the summoner here, which then picked another of those left under it.
+    ///
+    /// And one that is off here with the cage that held it comes out of it (see <see cref="GoneInSaveAround"/>).
     /// </summary>
     private bool ComesOutAsThere(ClientPlayerData player, CoopSaveUpdate update, GameObject creature) {
         // A part is of its creature also once the creature is gone (see OwnCreatures.Owning), and the gone creature,
@@ -187,6 +189,17 @@ internal partial class CoopSave {
         var whole = owner != null ? owner : creature;
         var name = whole == creature ? (update.Scene, update.ObjectPath) : OwnCreatures.NameOf(whole);
         if (_wordsAsItComesOut.ContainsKey(name)) {
+            KeepUntilOut(name, player, update);
+            return true;
+        }
+
+        if (!whole.activeInHierarchy && GoneInSaveAround(whole) is { } cage && !_gone.Contains(whole) &&
+            !_deathsOwed.ContainsKey(whole) && _broughtOut.Add(whole)) {
+            Logger.Info(
+                $"[Own creatures] '{update.ObjectPath}' is out in {player.Username}'s game, in '{update.StateName}', " +
+                $"and comes out here too, out of '{cage.name}', which this save has gone"
+            );
+            whole.transform.SetParent(null, true);
             KeepUntilOut(name, player, update);
             return true;
         }
@@ -261,6 +274,22 @@ internal partial class CoopSave {
                     Time.unscaledTime - kept.Word.CameAt > WordsKeptForComingOut
         );
         words.Add((player, update));
+    }
+
+    /// <summary>
+    /// The thing that a creature is off with here as this player's save has it gone (PersistentBoolItem:
+    /// disableIfActivated), or null for none: a cage that somebody broke, and that the save has broken since, as the
+    /// player left the room, or as a member saved it at a hazard or a rest, with the creature still alive. The game
+    /// takes the creature that it held away with it as the room loads. Who came in, or in again, found nothing there of
+    /// one that fought the member who had stayed (two test games, 2027-01-01).
+    /// </summary>
+    private static GameObject? GoneInSaveAround(GameObject creature) {
+        return creature.transform.parent is { } parent && parent != null &&
+               parent.GetComponentInParent<PersistentBoolItem>(true) is {
+                   disableIfActivated: true, HasLoadedValue: true, LoadedValue: true
+               } holder && !holder.gameObject.activeSelf
+            ? holder.gameObject
+            : null;
     }
 
     /// <summary>

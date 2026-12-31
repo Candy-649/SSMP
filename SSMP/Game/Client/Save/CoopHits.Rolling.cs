@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using HutongGames.PlayMaker;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
@@ -23,6 +24,11 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// in one step as the friend struck theirs, onto the player who stood there, whom it threw into the wall (the user's
 /// log of 12-26, 20:43:59). A player who stands on one brakes it in every game (see FigureBodyRules), and is told by
 /// where they are on it (see <see cref="CarryingFloor"/>).
+///
+/// So are the leaves that float on the water (<see cref="LilyPad"/>, 140 in all rooms), which a player who walks into
+/// one pushes aside, as fast as the dice of the game have it: each goes off in every game from where it was in the game
+/// of that player, as fast as there. Each game rolled its own speed before, for the bodies of the other players as
+/// well, and after a few pushes the leaves lay elsewhere in each (the user, 12-31).
 /// </summary>
 internal partial class CoopHits {
     /// <summary>
@@ -44,40 +50,101 @@ internal partial class CoopHits {
     }
 
     /// <summary>
-    /// Tells a member who comes into the room where its carts are and how fast they go.
+    /// Tells the members in the room where a thing that rolls by itself is here (see <see cref="WhereItRolls"/>).
+    /// </summary>
+    internal static Action<CoopSaveUpdate>? TellsRolling { get; set; }
+
+    /// <summary>
+    /// The last push of each leaf that counted here: how many of it there were with it, and which in the order of the
+    /// save keys the player is who made it.
+    /// </summary>
+    private static readonly ConditionalWeakTable<GameObject, StrongBox<(ulong Number, int Order)>> Pushes = new();
+
+    /// <summary>
+    /// Registers the hook on the local player pushing a leaf on the water aside: nobody else's body does here (see
+    /// FigureBodyRules).
+    /// </summary>
+    private void RegisterRollingHooks() {
+        _hooks.Add(
+            typeof(LilyPad).GetMethod("OnTriggerEnter2D", InstanceFlags, null, [typeof(Collider2D)], null),
+            new Action<Action<LilyPad, Collider2D>, LilyPad, Collider2D>((orig, self, other) => {
+                orig(self, other);
+                var last = Pushes.GetOrCreateValue(self.gameObject);
+                last.Value = (last.Value.Number + 1, GamePatcher.OrderOf(HeroController.instance.gameObject));
+                TellsRolling?.Invoke(WhereItRolls(self.rb));
+            })
+        );
+    }
+
+    /// <summary>
+    /// The word of where a thing that rolls by itself is here and how fast it goes.
+    /// </summary>
+    private static CoopSaveUpdate WhereItRolls(Rigidbody2D body) {
+        return new CoopSaveUpdate {
+            Kind = CoopSaveUpdateKind.Rolling,
+            Scene = body.gameObject.scene.name,
+            ObjectPath = ScenePath.Get(body.transform),
+            Sequence = Pushes.TryGetValue(body.gameObject, out var last) ? last.Value.Number : 0,
+            Values = [body.position.x, body.position.y, body.linearVelocity.x, body.linearVelocity.y]
+        };
+    }
+
+    /// <summary>
+    /// Tells a member who comes into the room where its carts and the leaves on its water are and how fast they go.
     /// </summary>
     /// <param name="player">The member.</param>
     /// <param name="send">Sends an update of the save to them.</param>
-    internal static void SendCartsTo(ClientPlayerData player, Action<CoopSaveUpdate> send) {
+    internal static void SendRollingTo(ClientPlayerData player, Action<CoopSaveUpdate> send) {
+        var leaves = 0;
         foreach (var body in RoomParts.Active<Rigidbody2D>()) {
-            if (!IsCart(body.gameObject)) {
+            var isCart = IsCart(body.gameObject);
+            if (!isCart && !body.TryGetComponent<LilyPad>(out _)) {
                 continue;
             }
 
-            var path = ScenePath.Get(body.transform);
-            send(new CoopSaveUpdate {
-                TargetId = player.Id,
-                Kind = CoopSaveUpdateKind.Cart,
-                Scene = body.gameObject.scene.name,
-                ObjectPath = path,
-                Values = [body.position.x, body.position.y, body.linearVelocity.x, body.linearVelocity.y]
-            });
-            Logger.Info($"[Strikes] {player.Username} is told that '{path}' is at {body.position} here");
+            var word = WhereItRolls(body);
+            word.TargetId = player.Id;
+            send(word);
+            if (isCart) {
+                Logger.Info($"[Strikes] {player.Username} is told that '{word.ObjectPath}' is at {body.position} here");
+            } else {
+                leaves++;
+            }
+        }
+
+        if (leaves > 0) {
+            Logger.Info($"[Strikes] {player.Username} is told where the {leaves} leaves on the water are here");
         }
     }
 
     /// <summary>
-    /// Puts a cart where it is in the game of a member whose room the local player came into, going as fast.
+    /// Puts a thing that rolls by itself where it is in the game of another member, going as fast: a cart or a leaf of
+    /// the room that the local player came into, or a leaf that the other player pushed. Of two pushes of a leaf whose
+    /// words cross on the way, the one by whoever comes first in the order of the save keys counts, in every game: each
+    /// went by the push of the other.
     /// </summary>
-    internal static void OnCart(ClientPlayerData player, CoopSaveUpdate update) {
-        if (ScenePath.Find(update.ObjectPath, update.Scene) is { } cart) {
-            PutRolling(
-                cart,
-                new Vector2(update.Values[0], update.Values[1]),
-                new Vector2(update.Values[2], update.Values[3]),
-                $"is in the game of {player.Username}, whose room this player came into"
-            );
+    internal static void OnRolling(ClientPlayerData player, CoopSaveUpdate update) {
+        if (ScenePath.Find(update.ObjectPath, update.Scene) is not { } thing) {
+            return;
         }
+
+        if (thing.TryGetComponent<LilyPad>(out _)) {
+            var told = (update.Sequence, Order: GamePatcher.OrderOf(player.PlayerObject!));
+            var last = Pushes.GetOrCreateValue(thing);
+            if (told.Sequence < last.Value.Number ||
+                told.Sequence == last.Value.Number && told.Sequence > 0 && told.Order > last.Value.Order) {
+                return;
+            }
+
+            last.Value = told;
+        }
+
+        PutRolling(
+            thing,
+            new Vector2(update.Values[0], update.Values[1]),
+            new Vector2(update.Values[2], update.Values[3]),
+            $"is in the game of {player.Username}"
+        );
     }
 
     /// <summary>

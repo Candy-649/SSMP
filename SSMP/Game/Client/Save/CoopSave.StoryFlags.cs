@@ -180,15 +180,25 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Sends the story flags that changed in the local save to the other members.
+    /// Sends the story flags that changed in the local save to the other members every now and then.
     /// </summary>
     private void UpdateStoryFlags() {
+        if (Time.unscaledTime >= _nextStoryFlagTime) {
+            _nextStoryFlagTime = Time.unscaledTime + StoryFlagInterval;
+            SendStoryFlags();
+        }
+    }
+
+    /// <summary>
+    /// Sends the story flags that changed in the local save to the other members.
+    /// </summary>
+    /// <param name="asTimePassed">Whether the passing of time made them so, of which the flags that it rolls go by
+    /// themselves (see <see cref="OnTimeRolls"/>).</param>
+    private void SendStoryFlags(bool asTimePassed = false) {
         var playerData = PlayerData.instance;
-        if (playerData == null || _knownStoryValues == null || Time.unscaledTime < _nextStoryFlagTime) {
+        if (playerData == null || _knownStoryValues == null) {
             return;
         }
-
-        _nextStoryFlagTime = Time.unscaledTime + StoryFlagInterval;
 
         try {
             // Before the flags are compared: a character's leaving that a player has not had yet never goes out
@@ -196,7 +206,7 @@ internal partial class CoopSave {
             HoldDepartures("a look at the story flags");
 
             var fields = GetStoryFields();
-            CoopSaveUpdate? update = null;
+            CoopSaveUpdate? update = null, rolls = null;
             for (var i = 0; i < fields.Length && i < _knownStoryValues.Length; i++) {
                 var value = ReadStoryValue(fields[i], playerData);
                 if (value == _knownStoryValues[i]) {
@@ -204,9 +214,16 @@ internal partial class CoopSave {
                 }
 
                 _knownStoryValues[i] = value;
-                update ??= new CoopSaveUpdate { Kind = CoopSaveUpdateKind.WorldChange };
-                update.FlagNames.Add(fields[i].Name);
-                update.FlagValues.Add(value);
+                CoopSaveUpdate word;
+                if (asTimePassed && RolledByTime.Contains(fields[i].Name)) {
+                    _madeByTime[fields[i].Name] = value;
+                    word = rolls ??= new CoopSaveUpdate { Kind = CoopSaveUpdateKind.TimeRolls };
+                } else {
+                    word = update ??= new CoopSaveUpdate { Kind = CoopSaveUpdateKind.WorldChange };
+                }
+
+                word.FlagNames.Add(fields[i].Name);
+                word.FlagValues.Add(value);
             }
 
             // Boss scenes that this save unlocked since the last look. They only ever get added
@@ -229,6 +246,11 @@ internal partial class CoopSave {
                     $"Sent {update.FlagNames.Count} story flags{DescribeFlags(update)} and {update.Names.Count} boss " +
                     $"scenes to {GetCheckedNames()}"
                 );
+            }
+
+            if (rolls != null) {
+                SendToMembers(rolls);
+                Logger.Info($"Sent what time rolled{DescribeFlags(rolls)} to {GetCheckedNames()}");
             }
         } catch (Exception e) {
             PartSteps.Tell("send the story flags of the co-op save", e);

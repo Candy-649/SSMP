@@ -447,38 +447,29 @@ internal static partial class FsmReader {
     }
 
     /// <summary>
-    /// The actions with which a creature puts one of its own things at the player character, turns it the way the
-    /// player faces, or takes where the player is, or the angle and the distance of one of its things to them, by the
-    /// name of their type: the field that names the player, and the field that names the thing that goes there or
-    /// turns, if any. The silk sucker turns and stretches its threads to the player whose silk it sucks by the angle
-    /// and the distance: switched off in the game of another player than the one sucked, they reached nobody there, and
-    /// the partner saw it suck the air (her log of 11-29, 14:48:05.374; the user).
+    /// The actions with which a creature puts one of its own things at the player character or turns it the way the
+    /// player faces, by the name of their type: the field that names the player, and the field that names the thing
+    /// that goes there or turns.
     /// </summary>
-    private static readonly Dictionary<string, (string Player, string? Thing)> PlayerReferences = new() {
+    private static readonly Dictionary<string, (string Player, string Thing)> PlayerReferences = new() {
         ["SetPositionToObject"] = ("targetObject", "gameObject"),
         ["SetPositionToObject2D"] = ("targetObject", "gameObject"),
-        ["MatchScaleSign"] = ("MatchTo", "Target"),
-        ["GetPosition"] = ("gameObject", null),
-        ["GetPosition2D"] = ("gameObject", null),
-        ["GetPosition2d"] = ("gameObject", null),
-        ["GetAngleToTarget2D"] = ("target", "gameObject"),
-        ["GetDistanceV2"] = ("target", "gameObject")
+        ["MatchScaleSign"] = ("MatchTo", "Target")
     };
 
     /// <summary>
     /// Points an action at another figure instead of this game's player character, when with it a creature puts one of
     /// its own things at the player - the creature itself, the stand-in of the player that it carries, a point it flies
-    /// to - turns one the way the player faces, or takes where the player is for its own things to go by: the stand-in
-    /// of a player it caught slides to the height it took. Nothing of the camera's is pointed elsewhere: the camera
-    /// follows this game's player, whatever the creature does. Nor is one that puts the player somewhere: what a catch
-    /// plays for the partner is the game's stand-in of the player, not the partner's figure, which goes only by where
-    /// the partner's own game puts them. Put where a catch put the player, the figure was left there for good, 7.5 away
+    /// to - or turns one the way the player faces. Nothing of the camera's is pointed elsewhere: the camera follows
+    /// this game's player, whatever the creature does. Nor is one that puts the player somewhere: what a catch plays
+    /// for the partner is the game's stand-in of the player, not the partner's figure, which goes only by where the
+    /// partner's own game puts them. Put where a catch put the player, the figure was left there for good, 7.5 away
     /// from the partner, and the creature went after that spot (the user, 11-09).
     /// </summary>
     /// <param name="action">The action.</param>
     /// <param name="figure">The figure.</param>
-    /// <returns>The field that named the player, with what it held, to point the action back with (see
-    /// <see cref="PointBack"/>); null for any other action, which is left as it is.</returns>
+    /// <returns>The field that named the player, with what it held, to point the action back with; null for any other
+    /// action, which is left as it is.</returns>
     internal static (FieldInfo Field, object? Before)? PointAtFigure(
         FsmStateAction action,
         UnityEngine.GameObject figure
@@ -495,14 +486,12 @@ internal static partial class FsmReader {
             return null;
         }
 
-        if (names.Thing != null) {
-            var thingField = type.GetField(names.Thing, BindingFlags.Instance | BindingFlags.Public);
-            var thing = thingField != null ? ObjectIn(action, thingField) : null;
-            var cameras = GameCameras.instance;
-            if (thing == null || thing.transform.IsChildOf(heroObject.transform) ||
-                cameras != null && thing.transform.IsChildOf(cameras.transform)) {
-                return null;
-            }
+        var thingField = type.GetField(names.Thing, BindingFlags.Instance | BindingFlags.Public);
+        var thing = thingField != null ? ObjectIn(action, thingField) : null;
+        var cameras = GameCameras.instance;
+        if (thing == null || thing.transform.IsChildOf(heroObject.transform) ||
+            cameras != null && thing.transform.IsChildOf(cameras.transform)) {
+            return null;
         }
 
         object? pointed = field.FieldType == typeof(FsmGameObject)
@@ -520,15 +509,5 @@ internal static partial class FsmReader {
         var before = field.GetValue(action);
         field.SetValue(action, pointed);
         return (field, before);
-    }
-
-    /// <summary>
-    /// Points an action that <see cref="PointAtFigure"/> pointed at another figure back at what it named before.
-    /// </summary>
-    /// <param name="action">The action.</param>
-    /// <param name="field">The field that named the player.</param>
-    /// <param name="before">What the field held before.</param>
-    internal static void PointBack(FsmStateAction action, FieldInfo field, object? before) {
-        field.SetValue(action, before);
     }
 }

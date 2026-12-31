@@ -23,7 +23,7 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// figure of that player, the thing on the figure, with what it does to the player it caught kept off their own, unless
 /// their own player was caught by it first (see <see cref="ShowThrownCatch"/>). Before, the others played none of it:
 /// the shell that drilled the user flew on in the friend's game, kept out of its catch on the replay of the user's
-/// touch, as the catch works on the player there (her log of 12-05, 20:47:41.903).
+/// touch, as the catch works on the player there (the partner's log of 12-05, 20:47:41.903).
 /// </summary>
 internal partial class CoopHits {
     /// <summary>

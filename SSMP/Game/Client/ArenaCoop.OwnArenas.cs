@@ -133,9 +133,9 @@ internal partial class ArenaCoop {
     }
 
     /// <summary>
-    /// Whether the scene host's game is the one that sends how the battle of an arena goes on here: in an arena that
-    /// every game runs by itself, the player who starts it says so, and after that the scene host's game alone sends
-    /// its waves and count, for a member who follows it there.
+    /// Whether this game sends that the battle of an arena is won and how many of its enemies are left: in an arena
+    /// that every game runs by itself the scene host's alone, for a member who follows it there. The player who starts
+    /// it says so, and every game tells the waves that it starts (see <see cref="OnStartWave"/>).
     /// </summary>
     private bool SendsHowItGoes(BattleScene battleScene) {
         return !IsOwnArena(battleScene) || _entityManager.IsSceneHost;
@@ -144,11 +144,14 @@ internal partial class ArenaCoop {
     /// <summary>
     /// Takes the word of another player's game that the battle of an arena that every game runs by itself started
     /// there, or how it goes on there. The game of a player who is in its battle already goes on by itself, but starts
-    /// the wave that the scene host's game has started, or wins as it has, if it has not yet: the game looks how many
-    /// are left a second after a wave came out, so that a wave whose last one died a moment before that there, and a
-    /// moment after it here, came out up to 1.9 s later here (both logs of 11-29: 16 of 162 waves by more than 0.3 s),
-    /// and one whose count was off by one never let out the next (the user's log of that day, 20:21:18). The game of
-    /// one who follows the scene host there takes it as the scene host's. A battle that has just started there starts
+    /// the wave that another game has started, or wins as the scene host's has, if it has not yet: the game looks how
+    /// many are left a second after a wave came out, so that a wave whose last one died a moment before that there, and
+    /// a moment after it here, came out up to 1.9 s later here (both logs of 11-29: 16 of 162 waves by more than
+    /// 0.3 s), and one whose count was off by one never let out the next (the user's log of that day, 20:21:18). The
+    /// scene host's game does so too: the count of a big creature, a second after its death, came in it right before
+    /// the next wave was out, and right after it in the partner's, where the wave after that one came out 1.3 s sooner
+    /// (both logs of 12-31, 22:56:15.004 there). The game of one who follows the scene host there takes it as the scene
+    /// host's. A battle that has just started there starts
     /// here too, by itself; one at a wave already is followed in the scene host's game. Whether it was the word of such
     /// an arena.
     /// </summary>
@@ -172,7 +175,7 @@ internal partial class ArenaCoop {
                 EndForOtherPlayer(battleScene);
             } else if (update.Wave > state.Wave) {
                 Logger.Info(
-                    $"Arena '{state.Path}' is at wave {update.Wave} in the scene host's game, which starts here too, " +
+                    $"Arena '{state.Path}' is at wave {update.Wave} in another player's game, which starts here too, " +
                     $"after wave {state.Wave} with {GetCurrentEnemies(battleScene)} left here"
                 );
                 StartWaveForOtherPlayer(battleScene, state, update.Wave);

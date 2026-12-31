@@ -229,7 +229,14 @@ internal class KnightLook : ILook {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
         writer.Write(KnightPieces.Edition);
-        WriteBody(writer, _knight.Pieces[0]);
+
+        // Nothing of him is to be seen before their own screen shows him (see HeroHidden.ComesIn)
+        var dark = HeroHidden.LocalHeroInTheDark;
+        WriteBody(writer, _knight.Pieces[0], dark);
+        if (dark) {
+            return stream.ToArray();
+        }
+
         for (var i = 1; i < _knight.Pieces.Count; i++) {
             WritePiece(writer, _knight.Pieces[i], 0, body.transform);
         }
@@ -252,12 +259,15 @@ internal class KnightLook : ILook {
     /// <summary>
     /// Says his body: whether it is drawn, the clip that it plays, a flash of it, and its colour.
     /// </summary>
-    private static void WriteBody(BinaryWriter writer, LocalPiece body) {
+    /// <param name="writer">What it is said with.</param>
+    /// <param name="body">His body.</param>
+    /// <param name="hidden">Whether the others are not to see it, though the game draws it.</param>
+    private static void WriteBody(BinaryWriter writer, LocalPiece body, bool hidden) {
         var renderer = body.Renderer!;
         var flash = PictureFlash.Of(renderer);
         var colour = ColourOf(renderer);
 
-        var says = renderer.enabled && !renderer.forceRenderingOff ? BodySays.IsDrawn : 0;
+        var says = renderer.enabled && !renderer.forceRenderingOff && !hidden ? BodySays.IsDrawn : 0;
         says |= flash.a > 0f ? BodySays.Flashes : 0;
         says |= colour.Equals(body.AsMade.Colour) ? 0 : BodySays.HasColour;
         writer.Write((byte) says);

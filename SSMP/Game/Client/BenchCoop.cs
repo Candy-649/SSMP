@@ -4,8 +4,6 @@ using System.Reflection;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using SSMP.Hooks;
-using SSMP.Networking.Client;
-using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -105,11 +103,6 @@ internal class BenchCoop {
         typeof(global::SceneData).GetMethod("ResetSemiPersistentItems", InstanceFlags);
 
     /// <summary>
-    /// The net client for sending the reset to other players.
-    /// </summary>
-    private readonly NetClient _netClient;
-
-    /// <summary>
     /// The data of the other connected players, by player ID.
     /// </summary>
     private readonly Dictionary<ushort, ClientPlayerData> _playerData;
@@ -136,13 +129,16 @@ internal class BenchCoop {
     /// </summary>
     private readonly Func<string> _getLocalKey;
 
+    /// <summary>
+    /// Raised once a rest or a death of the local player cleared the save of all that comes back after one.
+    /// </summary>
+    public event Action? RestedEvent;
+
     public BenchCoop(
-        NetClient netClient,
         Dictionary<ushort, ClientPlayerData> playerData,
         Func<bool> isHosting,
         Func<string> getLocalKey
     ) {
-        _netClient = netClient;
         _playerData = playerData;
         _isHosting = isHosting;
         _getLocalKey = getLocalKey;
@@ -206,26 +202,6 @@ internal class BenchCoop {
     }
 
     /// <summary>
-    /// Respawns semi-persistent objects outside the current room after another player rested at a bench or died.
-    /// The local player is in the current room, so it keeps its state until it is loaded again.
-    /// </summary>
-    /// <param name="data">The data with the ID of the player who rested or died.</param>
-    public void OnSemiPersistentReset(GenericClientData data) {
-        // Packets can arrive on the network receive thread, and the scene data belongs to the game's main thread
-        ThreadUtil.RunActionOnMainThread(() => {
-            var gameManager = global::GameManager.instance;
-            if (gameManager == null) {
-                return;
-            }
-
-            Logger.Debug(
-                $"Player {data.Id} rested or died, respawning semi-persistent objects outside the current room"
-            );
-            ResetSceneData(gameManager);
-        });
-    }
-
-    /// <summary>
     /// Sets a hook on the OnEnter method of an FSM action type (see <see cref="AddActionHook"/>).
     /// </summary>
     private void AddOnEnterHook(Type actionType, Delegate detour) {
@@ -276,9 +252,7 @@ internal class BenchCoop {
             Clears = false;
         }
 
-        if (_netClient.IsConnected) {
-            _netClient.UpdateManager.SetSemiPersistentReset();
-        }
+        RestedEvent?.Invoke();
     }
 
     /// <summary>
@@ -295,11 +269,13 @@ internal class BenchCoop {
     }
 
     /// <summary>
-    /// Clears the semi-persistent entries of the saved scene data, without resetting the objects of the loaded room.
-    /// This is the second half of <c>GameManager.ResetSemiPersistentItems</c>, whose first half resets the loaded
-    /// objects through the <c>ResetSemiPersistentObjects</c> event.
+    /// Clears the semi-persistent entries of the saved scene data, without resetting the objects of the loaded room,
+    /// which stays as it is until it is loaded again: as the local player rests or dies with another player in the
+    /// room, and as another player does, wherever they are (see CoopSave.UntilRest). This is the second half of
+    /// <c>GameManager.ResetSemiPersistentItems</c>, whose first half resets the loaded objects through the
+    /// <c>ResetSemiPersistentObjects</c> event.
     /// </summary>
-    private static void ResetSceneData(global::GameManager gameManager) {
+    internal static void ResetSceneData(global::GameManager gameManager) {
         var sceneData = GameManagerSceneDataField?.GetValue(gameManager);
         if (sceneData == null || SceneDataResetMethod == null) {
             Logger.Warn("Could not reset the semi-persistent scene data");

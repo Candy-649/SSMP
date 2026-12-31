@@ -400,18 +400,39 @@ internal partial class CoopSave {
     /// <summary>
     /// Has the next beat of each machine that every game runs to a beat of its own come sooner or later by as much as
     /// the machine is behind or ahead of the scene host's (see <see cref="BeatTrack.Behind"/>), once its clock waits
-    /// for the next beat: by half a beat at most, or a quarter of one sooner, as the dancers are to be seen to aim.
+    /// for the next beat: by half a beat at most, or a quarter of one sooner, as the dancers are to be seen to aim. It
+    /// comes at once where the scene host's started a dance that this game starts at its next beat: that game came to
+    /// wait for a beat just before one, and this one, a moment later, just after its own, so that the dance began a
+    /// whole beat later here, when a dancer that still roared there had done roaring here and took its first step (two
+    /// test games, 2027-01-01).
     /// </summary>
     private void PutBeatRight() {
         foreach (var pair in _beatTracks) {
             var (machine, track) = (pair.Key, pair.Value);
-            if (track.Behind == 0f || machine == null || BeatMachineOf(machine) is not { } beat) {
+            var hostsStarted = track.Out && !track.HostOut && track.HostDance != track.Dance && track.Hosts.Count > 0;
+            if (track.Behind == 0f && !hostsStarted || machine == null || BeatMachineOf(machine) is not { } beat) {
                 continue;
             }
 
             var wait = PlayMakerFSM.FindFsmOnGameObject(machine.gameObject, beat.ClockName).FsmStates
                 .SelectMany(state => state.Actions).OfType<Wait>().First();
             if (wait.Fsm.ActiveState != wait.State) {
+                continue;
+            }
+
+            if (hostsStarted) {
+                if (wait.timer < wait.time.Value && Array.Exists(
+                        machine.Fsm.ActiveState.Transitions,
+                        way => way.EventName == beat.BeatEvent && way.ToState == track.Hosts[0].State
+                    )) {
+                    Logger.Info(
+                        $"[Beat] '{machine.gameObject.name}' waits in '{machine.ActiveStateName}' for the beat that " +
+                        $"starts the dance which the scene host's started with '{track.Hosts[0].State}' " +
+                        $"{Time.unscaledTime - track.Hosts[0].At:F2} s ago, and that beat comes at once"
+                    );
+                    RunOnBy(wait, wait.time.Value);
+                }
+
                 continue;
             }
 

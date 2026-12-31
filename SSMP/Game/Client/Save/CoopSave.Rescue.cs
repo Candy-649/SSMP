@@ -1004,6 +1004,9 @@ internal partial class CoopSave {
 
         var playerData = PlayerData.instance;
         var farm = new GrubFarm(playerData);
+
+        // What changed before goes out by itself: only what the passing of time changes is told as that
+        SendStoryFlags();
         orig(self);
 
         // The grubs that time let grow here, which only the host's game grows (CoopSave.GrubFarm)
@@ -1011,6 +1014,7 @@ internal partial class CoopSave {
 
         // A character that time let go here, while another member has not had what lets it yet (CoopSave.Departures)
         HoldDepartures("time passed");
+        SendStoryFlags(asTimePassed: true);
     }
 
     /// <summary>
@@ -1755,9 +1759,9 @@ internal partial class CoopSave {
             return false;
         }
 
-        // In the chase of a lava nobody can come back for a cocoon: the lava is already over where the player fell.
-        // They stand up beside a member on their feet in the chase instead, the way a game made for more than one
-        // brings a player back.
+        // In a chase nobody can come back for a cocoon: the lava is already over where the player fell, or gates shut
+        // behind whoever went on. They stand up beside a member on their feet in the chase instead, the way a game made
+        // for more than one brings a player back.
         var chase = IsChaseWithMembers();
 
         var gameManager = global::GameManager.instance;
@@ -1784,7 +1788,7 @@ internal partial class CoopSave {
 
         var standing = JoinNames(GetStandingMembers().Select(member => member.Username));
         if (chase) {
-            Logger.Info($"Died in the chase of the lava in '{scene}', so standing up beside one of {standing} soon");
+            Logger.Info($"Died in the chase in '{scene}', so standing up beside one of {standing} soon");
 
             return true;
         }
@@ -1834,7 +1838,7 @@ internal partial class CoopSave {
         PlayerTargetRegistry.SetPlayerDown(hero.gameObject, down);
 
         if (down) {
-            GamePatcher.ForgetPlayerAsTarget(hero.gameObject);
+            GamePatcher.LetGoOfPlayerDown(hero.gameObject);
         }
     }
 
@@ -1884,24 +1888,28 @@ internal partial class CoopSave {
     /// The things of rooms that a shared blow breaks in every game and that take whoever is in the room along as they
     /// break, wherever they are in it, by the object, its state machine and the state that does: the window that the
     /// way out of the sinking ship goes through loads the next room, and the blast of its engine throws the player
-    /// about and lays them down at the start of that way.
+    /// about and lays them down at the start of that way. And the spears that drive everyone up the shaft of the coral
+    /// tower, which start in every game as the fight below it is won (see CoopSave.CoralShaft).
     /// </summary>
     private static readonly HashSet<(string Object, string Fsm, string State)> TakesEveryoneAlong = [
         ("Bay Galleon Break Window", "Control", "Break"),
-        ("Bay_break_engine", "Control", "Destroy")
+        ("Bay_break_engine", "Control", "Destroy"),
+        (SpearsObjectName, SpearsFsmName, SpearsStartStateName)
     ];
 
     /// <summary>
     /// Stands the local player up where they lie, at once, if they lie in their cocoon as a thing of their room takes
     /// everyone along (see <see cref="TakesEveryoneAlong"/>), as at the end of a boss that takes the character (see
     /// <see cref="StandUpAsABossDies"/>): taken along lying there, they would get their body and control back on the
-    /// way while still lying down for everyone.
+    /// way while still lying down for everyone. The members who lie in theirs there are stood up by their own games for
+    /// the same, and count as standing.
     /// </summary>
     private void StandUpAsTheRoomTakesThemAlong(
         HutongGames.PlayMaker.Fsm fsm,
         HutongGames.PlayMaker.FsmState toState
     ) {
         if (fsm.GameObject != null && TakesEveryoneAlong.Contains((fsm.GameObject.name, fsm.Name, toState.Name))) {
+            CountCocoonsUp(SceneUtil.GetCurrentSceneName(), $"'{fsm.GameObject.name}' took everyone along");
             StandUpTakenAlong(
                 $"'{fsm.GameObject.name}'",
                 Lang.Pick("Your teammate opened the way on. You are back on your feet.", "队友把路打通了，你站起来了。")
@@ -2406,7 +2414,7 @@ internal partial class CoopSave {
             // (HeroController.HazardRespawnReset). Lava, spikes or a shock that the player lives through first moves
             // them to a layer that the ground does not hold up (HeroController.DieFromHazard), and a death that comes
             // in the middle of that leaves them there: the friend, pulled up after a shock, fell through the floor and
-            // went on falling for good (10-29, her log)
+            // went on falling for good (the partner's log of 10-29)
             hero.gameObject.layer = PlayerLayer;
 
             // The hit box of the player answers to two things: the collider that HeroBoxNormal switches back on, and
@@ -2430,6 +2438,7 @@ internal partial class CoopSave {
             // down if it has come near, while the game's own mark is usually under it by now. Only while the lava
             // here chases: one at rest is not set down, and a place in or over it is no place to stand up
             var besideMember = rescue.StandAt;
+            SetTheShaftFor(besideMember ?? hero.transform.position);
             if (besideMember is { } over && !IsLavaChasingHere() && IsInOrOverTheRoomsHarm(over)) {
                 Logger.Info($"Not standing up beside a member at {over}, in or over something that hurts here");
                 besideMember = null;
@@ -3627,7 +3636,7 @@ internal partial class CoopSave {
     /// <param name="body">Their body.</param>
     private static void LetGoOfLyingBody(GameObject body) {
         PlayerTargetRegistry.UnregisterRemotePlayer(body);
-        GamePatcher.ForgetPlayerAsTarget(body);
+        GamePatcher.LetGoOfPlayerDown(body);
     }
 
     /// <summary>

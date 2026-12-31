@@ -704,7 +704,7 @@ internal partial class ArenaCoop {
     /// the waves still hold as its creatures die; one too low by nothing. Called only once, the next wave counted one
     /// creature fewer than it held, and the battle was won with one of them alive (the user, 11-29, 12-03, 12-04: two
     /// big creatures there, the last of their waves, one of which falls through the floor it breaks onto a spiked cog).
-    /// The scene host tells the other players about each wave.
+    /// The game that starts a wave by itself tells the other players about it.
     /// </summary>
     private IEnumerator OnStartWave(Func<BattleScene, int, IEnumerator> orig, BattleScene self, int waveNumber) {
         var state = GetState(self);
@@ -716,7 +716,7 @@ internal partial class ArenaCoop {
         state.Wave = waveNumber;
         var routine = orig(self, waveNumber);
 
-        if (!isRemote && SendsHowItGoes(self)) {
+        if (!isRemote) {
             SendRunning(self, state);
         }
 

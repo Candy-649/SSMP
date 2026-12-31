@@ -1691,11 +1691,7 @@ internal static partial class SharedDice {
             return null;
         }
 
-        var counts = StableHash.Start;
-        foreach (var count in RollCountsFor(fsm.Fsm, RollCounts(fsm.gameObject))) {
-            counts = StableHash.Add(counts, (uint) count);
-        }
-
+        var counts = CountsNowOf(fsm);
         if (!OwnThrows.TryGetValue(fsm, out var thrown) || thrown.Counts != counts) {
             thrown = (counts, new Dictionary<int, int>());
             OwnThrows[fsm] = thrown;
@@ -1705,6 +1701,46 @@ internal static partial class SharedDice {
         thrown.Throws.TryGetValue(roller, out var times);
         thrown.Throws[roller] = times + 1;
         return (StableHash.Add(StableHash.Start, named.Name), roller, counts, times);
+    }
+
+    /// <summary>
+    /// The hash of the roll counts of a state machine's own as its object has them now (see
+    /// <see cref="RollCountsFor"/>).
+    /// </summary>
+    private static uint CountsNowOf(PlayMakerFSM fsm) {
+        var counts = StableHash.Start;
+        foreach (var count in RollCountsFor(fsm.Fsm, RollCounts(fsm.gameObject))) {
+            counts = StableHash.Add(counts, (uint) count);
+        }
+
+        return counts;
+    }
+
+    /// <summary>
+    /// How many times each action of a state machine of a creature that every game runs by itself threw, or set out to
+    /// fly it about, at the roll counts that the state machine has now (see <see cref="NextOwnThrow"/>), as pairs of
+    /// the number of the action and the times, but for a run that it is in the middle of (see
+    /// <see cref="IsInRun"/>), which begins in each game as it first rolls there: what a member who comes in goes on
+    /// from (see CoopSave.OwnHovers).
+    /// </summary>
+    public static List<int> ThrowsOf(PlayMakerFSM fsm) {
+        return OwnThrows.TryGetValue(fsm, out var thrown) && thrown.Counts == CountsNowOf(fsm)
+            ? thrown.Throws.SelectMany(each => new[] { each.Key, each.Value - (IsInRun(fsm, each.Key) ? 1 : 0) })
+                .ToList()
+            : [];
+    }
+
+    /// <summary>
+    /// Has a state machine go on from how many times its actions threw in another game at the roll counts that it has
+    /// now (see <see cref="ThrowsOf"/>), and once more those that are in the middle of a run here.
+    /// </summary>
+    public static void SetThrows(PlayMakerFSM fsm, List<int> throws) {
+        var times = new Dictionary<int, int>();
+        for (var i = 0; i + 1 < throws.Count; i += 2) {
+            times[throws[i]] = throws[i + 1] + (IsInRun(fsm, throws[i]) ? 1 : 0);
+        }
+
+        OwnThrows[fsm] = (CountsNowOf(fsm), times);
     }
 
     /// <summary>

@@ -752,10 +752,10 @@ internal partial class CoopSave {
     /// Keeps off this game's player what a catch of another player tells another state machine of the creature to do to
     /// the player caught, in the states of the move that it tells it into, until it goes out of them: the knight's that
     /// puts the player it let go of back inside its arena, at where it has the player it goes after, put the partner
-    /// where it had let the user go, 12 units off, as the scene host's step of it came (her log of 11-19, 20:39:19.792;
-    /// the user). Not into a catch of that state machine's own, which keeps itself (see <see cref="KeepOut"/>). Every
-    /// move that the catch tells it into is kept so, as one: the handmaiden's spin tells its suck to start and to stop,
-    /// and only the first of these that came up was kept, which was now the one and now the other (see
+    /// where it had let the user go, 12 units off, as the scene host's step of it came (the partner's log of 11-19,
+    /// 20:39:19.792). Not into a catch of that state machine's own, which keeps itself (see <see cref="KeepOut"/>).
+    /// Every move that the catch tells it into is kept so, as one: the handmaiden's spin tells its suck to start and to
+    /// stop, and only the first of these that came up was kept, which was now the one and now the other (see
     /// CoopSave.OwnSilkLooks). A state where it ends up after such a move is kept so too, as after a catch of its own
     /// (see <see cref="KeepOut"/>).
     /// </summary>
@@ -1215,7 +1215,7 @@ internal partial class CoopSave {
     /// here answer them, however long ago it took them. Once the first of them was older than the steps that it keeps
     /// of its own to find them by (see OwnStepsKeptFor), the states of the grab, which take hold of this game's player,
     /// would play on them again (review of e1c2f4c), and an attack of a pilgrim at the partner, which took 1.2 s, was
-    /// made a second time in her game (her log of 12-03, 21:58:46.281). The boss that takes a player off the screen
+    /// made a second time there (the partner's log of 12-03, 21:58:46.281). The boss that takes a player off the screen
     /// would have come back so to where it caught them, for as long, from where it stands aside (review of cf1ed82c).
     /// None are looked for where a step of the scene host's took it into the move, and only such a step takes it out of
     /// it.

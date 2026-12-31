@@ -1163,6 +1163,12 @@ internal partial class GamePatcher {
                 $"{(move.Player != null ? DescribePlayer(move.Player) : "a player who has gone")}, as '{fsm.Name}' " +
                 $"goes to '{state.Name}'"
             );
+
+            // One who went down in it is let go of only now (see LetGoOfPlayerDown)
+            if (move.Player != null && PlayerTargetRegistry.IsKeptOff(move.Player) &&
+                GetEnemyTargetOwner(fsm.GameObject) is { } owner) {
+                PointPartsNow([owner]);
+            }
         }
     }
 

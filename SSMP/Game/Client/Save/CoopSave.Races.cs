@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using HutongGames.PlayMaker;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
@@ -14,44 +13,82 @@ namespace SSMP.Game.Client.Save;
 using Fsm = HutongGames.PlayMaker.Fsm;
 
 /// <summary>
-/// Races against the racer of a room in a checked two-player save, which the members run together and win together.
+/// Races against the racer of a room in a checked save, which the members run together and win together.
 ///
-/// Each game has its own racer, its own track and its own count of laps, and only its own hero can cross a line, so a
-/// race is still one race for each player: each runs theirs in their own game. What is shared is how they start and
-/// how they end. A race starts only once every member said yes at their own prompt, which the prompts that need every
-/// member see to. They then wait at the start line, in the dark the game puts them in there, until every member in the
-/// room is there too, so that the countdowns of their games start together. And all of them win as soon as any of them
-/// beats the racer: a player who lost is held where the game would tell them so, until another member either wins -
-/// and this game is then told that its player won too - or every one of them is out as well.
+/// Each game has its own racer, its own track and its own count of laps, and only its own hero can cross a line in it,
+/// so each runs the race itself. What makes it one race:
+/// - A race starts only once every member said yes at their own prompt, which the prompts that need every member see
+///   to. They then wait at the start line, in the dark the game puts them in there, until every member in the room is
+///   there too, and leave it at the same moment, which each game works out alike from when each of them got there.
+/// - They race one racer, which goes by the player in front, as it goes by the one player of a game alone: the game of
+///   the member who comes first in the order of their save keys runs it, and says where it is a few times a second, and
+///   the racers of the others go as that one does (see <see cref="OnRacerGoes"/>). Each used to go by its own player,
+///   so that one who was behind had a slower one, and could have beaten it behind one who had lost (the user, 12-31).
+/// - All of them win as soon as any of them beats the racer. One who crossed a line in the wrong order is held where
+///   the game would tell them that they lost, until the others are done.
+/// Who did not start with the others, as they came to the line too late, runs by themselves to the end, whatever comes
+/// of the others (the user, 12-31).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
     /// How long a player waits at the start line for the other members before running without them. They may still be
-    /// reading what the racer says after the yes, so it is long; the one who waits sees why in the chat.
+    /// reading what the racer says after the yes, so it is long.
     /// </summary>
     private const float RaceStartTimeout = 60f;
 
     /// <summary>
-    /// The sender is at the start line.
+    /// How long after the last of the players got to the start line all of them leave it, in seconds, by when every
+    /// game has heard of it: a word takes half the ping, which was 101 to 642 ms in the user's log of 12-31.
+    /// </summary>
+    private const float RaceStartLead = 0.25f;
+
+    /// <summary>
+    /// How long a player waits for the others, at the start line or once they are out, before the chat says why, in
+    /// seconds.
+    /// </summary>
+    private const float RaceWaitToldAfter = 1f;
+
+    /// <summary>
+    /// How often the game that runs the racer says where it is, in seconds, as that of a lava that chases does (see
+    /// <see cref="LavaSampleInterval"/>).
+    /// </summary>
+    private const float RacerTellInterval = LavaSampleInterval;
+
+    /// <summary>
+    /// How much of the way that a racer is behind where it is in the game that runs it, or ahead, it makes up in a
+    /// second, and by which part of its speed it goes faster or slower for that at most.
+    /// </summary>
+    private const float RacerMakesUp = 2f, RacerMakesUpAtMost = 0.5f;
+
+    /// <summary>
+    /// The sender is at the start line of the track that <see cref="CoopSaveUpdate.ObjectPath"/> names.
     /// </summary>
     private const ushort RaceReady = 0;
 
     /// <summary>
-    /// The sender beat the racer, which wins the race for every member.
+    /// The sender beat the racer, which wins the race for every member who runs it with them.
     /// </summary>
     private const ushort RaceWon = 1;
 
     /// <summary>
-    /// The sender did not beat the racer: they finished after it, were disqualified or gave up.
+    /// The sender did not beat the racer: it finished before them, or they were disqualified or gave up.
     /// </summary>
     private const ushort RaceOut = 2;
 
     /// <summary>
-    /// The sender is already running and answers a member's word that they are at the start line. Kept apart from
-    /// <see cref="RaceReady"/> so that it is never answered in turn: two players who were both already running used to
-    /// answer each other's answers for the rest of the race.
+    /// The sender runs already, without the one who is at the start line now.
     /// </summary>
-    private const ushort RaceReadyAnswer = 3;
+    private const ushort RaceRunsAlready = 3;
+
+    /// <summary>
+    /// The sender finished a lap: <see cref="CoopSaveUpdate.Part"/> says how many they have.
+    /// </summary>
+    private const ushort RaceLap = 4;
+
+    /// <summary>
+    /// How the racer goes in the game of the sender, which runs it.
+    /// </summary>
+    private const ushort RaceRacer = 5;
 
     /// <summary>
     /// The state of the racer that picks the track, which every try of a race goes through.
@@ -79,12 +116,17 @@ internal partial class CoopSave {
     private const string RaceHeroWinState = "Hero Win";
 
     /// <summary>
+    /// The state that every race goes to once the game told how it went, before the racer talks about it.
+    /// </summary>
+    private const string RaceOverState = "Fade Down 2";
+
+    /// <summary>
     /// The state that the racer takes when the player gives a race up.
     /// </summary>
     private const string RaceResetState = "Reset";
 
     /// <summary>
-    /// The state in which the racer waits to be talked to, which ends a race.
+    /// The state in which the racer waits to be talked to, after the last try.
     /// </summary>
     private const string RaceIdleState = "Idle";
 
@@ -101,40 +143,25 @@ internal partial class CoopSave {
     private const string RaceDisqualifiedEvent = "DISQUALIFIED";
 
     /// <summary>
-    /// The fields and the method that tell the game that the hero finished their laps.
-    /// </summary>
-    private static readonly FieldInfo? RunnerControllerField =
-        typeof(SplineRunner).GetField("raceController", InstanceFlags);
-
-    private static readonly FieldInfo? HeroLapsField =
-        typeof(SprintRaceController).GetField("heroLapsCompleted", InstanceFlags);
-
-    private static readonly FieldInfo? LapCountField = typeof(SprintRaceController).GetField("lapCount", InstanceFlags);
-
-    private static readonly MethodInfo? CheckCompletionMethod =
-        typeof(SprintRaceController).GetMethod("CheckCompletion", InstanceFlags, null, [typeof(bool)], null);
-
-    /// <summary>
-    /// The FSM of the racer that the local player races right now, or null.
+    /// The FSM of the racer that the local player races, from the first try until it waits to be talked to again, or
+    /// null.
     /// </summary>
     private Fsm? _raceFsm;
 
     /// <summary>
-    /// The wishes of that racer. Their changes don't go to the members until the race is over, because the game of a
-    /// member decides what a win gives by whether the wish is complete, and a completion of this game that arrived
-    /// before that would take the rewards of the last track away from them.
+    /// The wishes of that racer. Their changes don't go to the members until it waits to be talked to again, because
+    /// the game of a member decides what a win gives by whether the wish is complete, and a completion of this game
+    /// that arrived before that would take the rewards of the last track away from them.
     /// </summary>
     private readonly HashSet<string> _raceWishes = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Whether the local player left the start line.
+    /// The try of a race that the local player is in, from the pick of the track until the game told them how it went,
+    /// or null. What the talk of the racer after it says is no part of it: a member who was at the start line of the
+    /// next try by then was told that this game runs already, and started 1.1 s ahead of it (the user's log of 12-31,
+    /// 22:31:11.696).
     /// </summary>
-    private bool _raceStarted;
-
-    /// <summary>
-    /// The event of the racer that waits for the members, or null.
-    /// </summary>
-    private RaceHold? _raceHold;
+    private RaceTry? _race;
 
     /// <summary>
     /// Whether an event that waited is being sent on, which is let through.
@@ -142,35 +169,30 @@ internal partial class CoopSave {
     private bool _releasingRaceEvent;
 
     /// <summary>
-    /// Whether the local player won this race, by beating the racer or with a member.
+    /// When each member got to the start line, in unscaled seconds of this game, and of which track, kept from before
+    /// the local player got there. It counts for as long as they wait there.
     /// </summary>
-    private bool _raceWonHere;
+    private readonly Dictionary<ushort, (float At, string Track)> _atRaceStart = new();
 
     /// <summary>
-    /// Whether the members were told how the race ended for the local player.
+    /// Has the racer of a race that the members run together go alike in every game.
     /// </summary>
-    private bool _raceResultSent;
+    private void RegisterRaceHooks() {
+        _hooks.Add(
+            typeof(SplineRunner).GetMethod("UpdateRunner", InstanceFlags),
+            new Action<Action<SplineRunner>, SplineRunner>(OnRacerGoes)
+        );
+        _hooks.Add(
+            typeof(SplineRunner).GetMethod("DashForward", InstanceFlags),
+            new Action<Action<SplineRunner>, SplineRunner>((orig, self) => {
+                if (_race is { } race && race.Racer == self) {
+                    race.Dashes++;
+                }
 
-    /// <summary>
-    /// The members who run this race too.
-    /// </summary>
-    private readonly HashSet<ushort> _racingMembers = [];
-
-    /// <summary>
-    /// The members who beat the racer in this race, any one of whom wins it for everyone.
-    /// </summary>
-    private readonly HashSet<ushort> _raceWonBy = [];
-
-    /// <summary>
-    /// The members who are out of this race.
-    /// </summary>
-    private readonly HashSet<ushort> _raceOutMembers = [];
-
-    /// <summary>
-    /// When each member said they are at the start line, kept from before the local player got there. It counts for as
-    /// long as they wait there.
-    /// </summary>
-    private readonly Dictionary<ushort, float> _raceReadyAt = new();
+                orig(self);
+            })
+        );
+    }
 
     /// <summary>
     /// Whether a prompt is a racer asking whether to start a race, and the box on screen is the one it opens.
@@ -207,9 +229,9 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// What to ask the members about starting a race. It names the racer rather than the prompt, because the first race
-    /// asks in the box that accepts the wish and every later one in a plain box, and the players need not be at the same
-    /// one.
+    /// What to ask the members about starting a race. It names the racer rather than the prompt, because the first
+    /// race asks in the box that accepts the wish and every later one in a plain box, and the players need not be at
+    /// the same one.
     /// </summary>
     private static CoopSaveUpdate? CreateRaceConfirm(YesNoAction action, ref string what) {
         var racer = action.Fsm?.GameObject;
@@ -224,11 +246,11 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether a wish of the local wish log belongs to the race that runs, and waits for it to end before it goes to
-    /// the members.
+    /// Whether a wish of the local wish log belongs to the racer that the local player races, and waits for it to be
+    /// done with them before it goes to the members.
     /// </summary>
     private bool IsHeldByRace(string name) {
-        return _raceFsm != null && _raceWishes.Contains(name);
+        return _raceWishes.Contains(name);
     }
 
     /// <summary>
@@ -236,47 +258,48 @@ internal partial class CoopSave {
     /// Called before the FSM switches.
     /// </summary>
     private void OnRaceSwitch(Fsm fsm, FsmState toState) {
-        if (fsm != _raceFsm) {
-            if (toState.Name == RaceSetTrackState && IsRaceStart(toState)) {
-                StartRaceRound(fsm);
-            }
-
+        // Also for another try of the same racer, after a race that was lost
+        if (toState.Name == RaceSetTrackState && IsRaceStart(toState)) {
+            StartRaceTry(fsm);
             return;
         }
 
-        switch (toState.Name) {
-            case RaceSetTrackState:
-                // Another try of the same racer, after a race that was lost
-                StartRaceRound(fsm);
-                break;
-            case RaceHeroWinState:
-                OnLocalRaceWon();
-                break;
-            case RaceResetState:
-                // The player gave the race up, which the game treats like losing it
-                _raceHold = null;
-                SendRaceResult(RaceOut);
-                break;
-            case RaceIdleState:
-                EndRaceRound();
-                break;
+        if (fsm != _raceFsm) {
+            return;
+        }
+
+        if (_race is { } race) {
+            switch (toState.Name) {
+                case RaceRunnerEndState:
+                    // The racer was first, whenever the hero gets there
+                    SendRaceResult(race, RaceOut);
+                    break;
+                case RaceHeroWinState:
+                    OnLocalRaceWon(race);
+                    break;
+                case RaceResetState:
+                    // The player gave the race up, which the game treats like losing it
+                    SendRaceResult(race, RaceOut);
+                    _race = null;
+                    break;
+                case RaceOverState:
+                    race.WriteDown();
+                    _race = null;
+                    break;
+            }
+        }
+
+        if (toState.Name == RaceIdleState) {
+            LeaveRacer();
         }
     }
 
     /// <summary>
-    /// Starts following a try of a race. What the members said about the start line is kept, since they may have got
-    /// there first.
+    /// Starts following a try of a race, before the FSM of the racer picks its track.
     /// </summary>
-    private void StartRaceRound(Fsm fsm) {
+    private void StartRaceTry(Fsm fsm) {
         _raceFsm = fsm;
-        _raceStarted = false;
-        _raceHold = null;
-        _raceWonHere = false;
-        _raceResultSent = false;
-        _racingMembers.Clear();
-        _raceWonBy.Clear();
-        _raceOutMembers.Clear();
-
+        _race = new RaceTry(fsm, fsm.GameObject.GetComponent<SplineRunner>());
         _raceWishes.Clear();
         foreach (var action in GetWishActions(fsm)) {
             if (action.Quest.Value is FullQuestBase quest && quest != null) {
@@ -284,21 +307,17 @@ internal partial class CoopSave {
             }
         }
 
-        Logger.Info($"A race against '{fsm.GameObjectName}' starts");
+        Logger.Info($"[Race] A race against '{fsm.GameObjectName}' starts");
     }
 
     /// <summary>
-    /// Stops following the race of the local player, whose racer is back to waiting to be talked to.
+    /// Stops following the racer of the local player, which is back to waiting to be talked to, or gone.
     /// </summary>
-    private void EndRaceRound() {
-        if (_raceFsm == null) {
-            return;
-        }
-
+    private void LeaveRacer() {
         _raceFsm = null;
-        _raceHold = null;
+        _race = null;
         _raceWishes.Clear();
-        Logger.Info("The race is over");
+        Logger.Info("[Race] The local player is done with the racer");
     }
 
     /// <summary>
@@ -306,15 +325,9 @@ internal partial class CoopSave {
     /// </summary>
     private void ResetRaces() {
         _raceFsm = null;
-        _raceHold = null;
+        _race = null;
         _raceWishes.Clear();
-        _raceStarted = false;
-        _raceWonHere = false;
-        _raceResultSent = false;
-        _racingMembers.Clear();
-        _raceWonBy.Clear();
-        _raceOutMembers.Clear();
-        _raceReadyAt.Clear();
+        _atRaceStart.Clear();
     }
 
     /// <summary>
@@ -322,13 +335,13 @@ internal partial class CoopSave {
     /// that the race was lost.
     /// </summary>
     private bool HoldsRaceEvent(Fsm fsm, FsmEvent fsmEvent) {
-        if (_releasingRaceEvent || fsm != _raceFsm) {
+        if (_releasingRaceEvent || _race is not { } race || fsm != race.Fsm) {
             return false;
         }
 
         var state = fsm.ActiveStateName;
         var name = fsmEvent.Name;
-        if (_raceHold is { } held && held.State == state) {
+        if (race.Hold is { } held && held.State == state) {
             // The wait at the start line sends its event and then finishes, which sends it again. A player who lost
             // keeps control while they wait, so they can still cross a line in the wrong order too.
             return held.IsStart
@@ -336,78 +349,53 @@ internal partial class CoopSave {
                 : name is RaceHeroEndEvent or RaceDisqualifiedEvent;
         }
 
-        if (state == RaceStartLineState && name == RaceFinishedEvent && !_raceStarted) {
-            return HoldRaceStart();
+        if (state == RaceStartLineState && name == RaceFinishedEvent && !race.Started) {
+            return HoldRaceStart(race);
         }
 
         if ((state == RaceRunnerEndState && name == RaceHeroEndEvent) ||
             (name == RaceDisqualifiedEvent && state is RaceRunningState or RaceRunnerEndState)) {
-            return HoldRaceLoss(state!, name);
+            return HoldRaceLoss(race, state!, name);
         }
 
         return false;
     }
 
     /// <summary>
-    /// Keeps the local player at the start line until every member in the room is there too.
+    /// Keeps the local player at the start line until every member in the room is there too, or runs already.
     /// </summary>
     /// <returns>Whether the start waits.</returns>
-    private bool HoldRaceStart() {
+    private bool HoldRaceStart(RaceTry race) {
         var members = GetCheckedMembers();
-        if (members.Count == 0) {
-            _raceStarted = true;
+        if (!members.Exists(member => member.IsInLocalScene)) {
+            race.Started = true;
+            if (members.Count > 0) {
+                var away = JoinNames(members.Select(member => member.Username));
+                Chat(Lang.Pick($"You race without {away}.", $"{away} 不在，你自己跑。"));
+            }
+
             return false;
         }
 
-        var room = members.FindAll(member => member.IsInLocalScene);
-        if (room.Count == 0) {
-            _raceStarted = true;
-            var away = JoinNames(members.Select(member => member.Username));
-            Chat(Lang.Pick($"You race without {away}.", $"{away} 不在，你自己跑。"));
-            return false;
-        }
-
-        var waiting = room.FindAll(member => !IsAtRaceStartLine(member.Id));
-        if (waiting.Count == 0) {
-            RaceTogetherWith(room);
-            _raceStarted = true;
-            SendRace(null, RaceReady);
-            var names = JoinNames(room.Select(member => member.Username));
-            Logger.Info($"{names} were at the start line first, so the race starts at once");
-            return false;
-        }
-
-        _raceHold = new RaceHold(RaceStartLineState, RaceFinishedEvent, true);
-        SendRace(null, RaceReady);
-        var missing = JoinNames(waiting.Select(member => member.Username));
-        Chat(Lang.Pick($"Waiting for {missing} at the start line...", $"等 {missing} 也到起跑线……"));
-        Logger.Info($"Waiting at the start line for {missing}");
+        race.Hold = new RaceHold(RaceStartLineState, RaceFinishedEvent, true);
+        SendRace(null, RaceReady, race);
         return true;
     }
 
     /// <summary>
-    /// Whether a member said they are at the start line, and still waits there.
+    /// Whether a member said that they are at the start line, and still waits there.
     /// </summary>
-    private bool IsAtRaceStartLine(ushort playerId) {
-        return _raceReadyAt.TryGetValue(playerId, out var at) && Time.unscaledTime - at <= RaceStartTimeout;
+    private bool IsAtRaceStart(ClientPlayerData member) {
+        return _atRaceStart.TryGetValue(member.Id, out var there) &&
+               Time.unscaledTime - there.At <= RaceStartTimeout + RaceStartLead;
     }
 
     /// <summary>
-    /// Counts the given members as running this race with the local player, which their word at the start line was.
+    /// The members who run this race with the local player and may still win it: in the room, and not out.
     /// </summary>
-    private void RaceTogetherWith(List<ClientPlayerData> members) {
-        foreach (var member in members) {
-            _racingMembers.Add(member.Id);
-            _raceReadyAt.Remove(member.Id);
-        }
-    }
-
-    /// <summary>
-    /// The members who run this race with the local player and are still in it: in the room, and not out.
-    /// </summary>
-    private List<ClientPlayerData> GetMembersStillRacing() {
-        return GetCheckedMembers().FindAll(member =>
-            _racingMembers.Contains(member.Id) && member.IsInLocalScene && !_raceOutMembers.Contains(member.Id)
+    private List<ClientPlayerData> GetMembersStillRacing(RaceTry race) {
+        return GetCheckedMembers().FindAll(
+            member => race.Together.ContainsKey(member.Id) && member.IsInLocalScene && !race.Out.Contains(member.Id)
         );
     }
 
@@ -415,31 +403,21 @@ internal partial class CoopSave {
     /// Keeps the racer from telling the local player that they lost while another member may still win for everyone.
     /// </summary>
     /// <returns>Whether the loss waits.</returns>
-    private bool HoldRaceLoss(string state, string eventName) {
-        // Taken as a win by the next update, which is where the win of a member is turned into one here
-        if (_raceWonBy.Count > 0) {
-            _raceHold = new RaceHold(state, eventName, false);
-            return true;
+    private bool HoldRaceLoss(RaceTry race, string state, string eventName) {
+        if (race.WonBy.Count == 0) {
+            SendRaceResult(race, RaceOut);
+            if (GetMembersStillRacing(race).Count == 0) {
+                return false;
+            }
         }
 
-        SendRaceResult(RaceOut);
-        var racing = GetMembersStillRacing();
-        if (racing.Count > 0) {
-            _raceHold = new RaceHold(state, eventName, false);
-            var names = JoinNames(racing.Select(member => member.Username));
-            Chat(Lang.Pick(
-                $"You didn't beat the racer. It's up to {names} now!", $"你没赢，就看 {names} 的了！"
-            ));
-            Logger.Info($"Holding '{eventName}' of the race until {names} are done");
-            return true;
-        }
-
-        return false;
+        race.Hold = new RaceHold(state, eventName, false);
+        return true;
     }
 
     /// <summary>
     /// Lets a race go on once the members decided it: at the start line, when they got there or stopped coming, and
-    /// after a loss, when one of them won for everyone or all of them are out too.
+    /// after a loss, when one of them won for everyone or all of them are out too. Tells the members how it goes here.
     /// </summary>
     private void UpdateRaces() {
         if (_raceFsm is not { } fsm) {
@@ -448,111 +426,118 @@ internal partial class CoopSave {
 
         try {
             if (fsm.GameObject == null) {
-                EndRaceRound();
+                LeaveRacer();
+                return;
+            }
+
+            if (_race is not { } race) {
                 return;
             }
 
             var state = fsm.ActiveStateName;
-            if (_raceHold is { } held) {
-                // Something else moved the racer on, which leaves nothing waiting
+            if (race.Hold is { } held) {
                 if (held.State != state) {
-                    _raceHold = null;
-                    return;
-                }
-
-                var members = GetCheckedMembers();
-                if (held.IsStart) {
-                    var room = members.FindAll(member => member.IsInLocalScene);
-                    var waiting = room.FindAll(member => !IsAtRaceStartLine(member.Id));
-                    if (room.Count == 0) {
-                        var goneNames = GetRaceMemberNamesNotHere(members);
-                        var gone = goneNames.Count == 0 ? Lang.Pick("Your partner", "队友") : JoinNames(goneNames);
-                        ReleaseRaceHold(fsm, Lang.Pick($"You race without {gone}.", $"{gone} 不在，你自己跑。"));
-                    } else if (waiting.Count == 0) {
-                        // Those who were waited for and left the room aren't waited for any more
-                        RaceTogetherWith(room);
-                        ReleaseRaceHold(fsm, null);
-                    } else if (Time.unscaledTime - held.Since > RaceStartTimeout) {
-                        var ready = room.FindAll(member => IsAtRaceStartLine(member.Id));
-                        RaceTogetherWith(ready);
-                        var missing = JoinNames(waiting.Select(member => member.Username));
-                        ReleaseRaceHold(fsm, Lang.Pick($"You race without {missing}.", $"{missing} 没到，先跑了。"));
-                    }
-
-                    return;
-                }
-
-                if (_raceWonBy.Count > 0) {
-                    WinRaceWithPartner(fsm);
-                } else if (GetMembersStillRacing().Count == 0) {
-                    // Every member who ran it is out, or gone from the room: those who left are named if any did
-                    var racers = members.FindAll(member => _racingMembers.Contains(member.Id));
-                    var left = racers.FindAll(member => !member.IsInLocalScene);
-                    if (left.Count > 0 || racers.Count == 0) {
-                        var goneNames = racers.Count == 0
-                            ? GetRaceMemberNamesNotHere(members)
-                            : left.Select(member => member.Username).ToList();
-                        var gone = goneNames.Count == 0 ? Lang.Pick("Your partner", "队友") : JoinNames(goneNames);
-                        ReleaseRaceHold(fsm, Lang.Pick(
-                            $"This race is lost, as {gone} left the room.", $"{gone} 不在了，这一轮算输。"
-                        ));
-                    } else {
-                        var names = JoinNames(racers.Select(member => member.Username));
-                        ReleaseRaceHold(fsm, Lang.Pick(
-                            $"{names} didn't beat the racer either, so this race is lost.", $"{names} 也没赢，这一轮算输。"
-                        ));
-                    }
+                    // Something else moved the racer on, which leaves nothing waiting
+                    race.Hold = null;
+                } else if (held.IsStart) {
+                    LeaveRaceStart(race, held);
+                } else {
+                    LeaveRaceLoss(race, held);
                 }
 
                 return;
             }
 
-            if (_raceWonBy.Count > 0 && !_raceWonHere && state is RaceRunningState or RaceRunnerEndState) {
-                WinRaceWithPartner(fsm);
+            if (race.WonBy.Count > 0 && !race.Won && state is RaceRunningState or RaceRunnerEndState) {
+                WinRaceWithPartner(race);
+                return;
             }
+
+            TellRace(race);
         } catch (Exception e) {
             LogRaceError(e);
         }
     }
 
     /// <summary>
-    /// The names of the members of the save who aren't in this room, for a race line that says who is gone: those
-    /// checked in with the local game who are elsewhere, and those who aren't checked in. Every one of them, as with
-    /// more players all of them left (review of 2b20894, 12-06: a partner checked in but in another room was left out).
+    /// Has the local player leave the start line with every member who is there at the same moment as they do: a moment
+    /// after the last of them got there, or, without those who never came, once the first of them has waited for long
+    /// enough. Every game works both out from the same times. Those who run already are not waited for.
     /// </summary>
-    /// <param name="members">The members checked in with the local game.</param>
-    private List<string> GetRaceMemberNamesNotHere(List<ClientPlayerData> members) {
-        var names = members.Where(member => !member.IsInLocalScene).Select(member => member.Username).ToList();
-        if (GetCurrentMarker() is { } marker) {
-            names.AddRange(GetMissingMemberNames(marker));
+    private void LeaveRaceStart(RaceTry race, RaceHold held) {
+        var members = GetCheckedMembers();
+        var room = members.FindAll(member => member.IsInLocalScene && !race.RunAlready.Contains(member.Id));
+        var there = room.FindAll(IsAtRaceStart);
+        var missing = room.Except(there).ToList();
+        var since = there.Select(member => _atRaceStart[member.Id].At).Append(held.Since).ToList();
+        if (Time.unscaledTime < (missing.Count == 0 ? since.Max() + RaceStartLead : since.Min() + RaceStartTimeout)) {
+            if (missing.Count > 0 && held.IsToSayWhy()) {
+                var awaited = JoinNames(missing.Select(member => member.Username));
+                Chat(Lang.Pick($"Waiting for {awaited} at the start line...", $"等 {awaited} 也到起跑线……"));
+            }
+
+            return;
         }
 
-        return names;
+        race.Started = true;
+        race.OwnOrder = OrderOf(HeroController.instance.gameObject);
+        foreach (var member in there) {
+            var sameTrack = _atRaceStart[member.Id].Track == race.TrackName;
+            race.Together[member.Id] = (OrderOf(member.PlayerObject!), sameTrack);
+            _atRaceStart.Remove(member.Id);
+        }
+
+        var with = there.Count == 0 ? "alone" : $"with {JoinNames(there.Select(member => member.Username))}";
+        var waited = Time.unscaledTime - held.Since;
+        Logger.Info($"[Race] The local player leaves the start line {with}, {waited:F2}s after they got there");
+        var without = there.Count == 0 ? members : missing;
+        var names = JoinNames(without.Select(member => member.Username));
+        ReleaseRaceHold(race, without.Count == 0 ? null : RacesAloneNote(names));
+    }
+
+    /// <summary>
+    /// What the local player is told of members who don't run with them.
+    /// </summary>
+    private static string RacesAloneNote(string names) =>
+        Lang.Pick($"You race without {names}.", $"{names} 没和你一起跑，各跑各的。");
+
+    /// <summary>
+    /// Has the game tell the local player that they lost once no member who runs with them may win any more, or gives
+    /// them the win of one who did.
+    /// </summary>
+    private void LeaveRaceLoss(RaceTry race, RaceHold held) {
+        if (race.WonBy.Count > 0) {
+            WinRaceWithPartner(race);
+            return;
+        }
+
+        var racing = GetMembersStillRacing(race);
+        if (racing.Count == 0) {
+            ReleaseRaceHold(race, held.WhyTold ? Lang.Pick("This race is lost.", "这一轮输了。") : null);
+        } else if (held.IsToSayWhy()) {
+            var names = JoinNames(racing.Select(member => member.Username));
+            Chat(Lang.Pick($"You are out. It's up to {names} now!", $"你出局了，就看 {names} 的了！"));
+        }
     }
 
     /// <summary>
     /// Sends on the event that waited.
     /// </summary>
-    /// <param name="fsm">The racer.</param>
+    /// <param name="race">The race.</param>
     /// <param name="message">What to tell the local player, or null to tell them nothing.</param>
-    private void ReleaseRaceHold(Fsm fsm, string? message) {
-        if (_raceHold is not { } held) {
+    private void ReleaseRaceHold(RaceTry race, string? message) {
+        if (race.Hold is not { } held) {
             return;
         }
 
-        _raceHold = null;
-        if (held.IsStart) {
-            _raceStarted = true;
-        }
-
+        race.Hold = null;
         if (message != null) {
             Chat(message);
         }
 
-        Logger.Info($"Sending on '{held.EventName}' of the race, which waited for the members");
         _releasingRaceEvent = true;
         try {
-            fsm.Event(held.EventName);
+            race.Fsm.Event(held.EventName);
         } finally {
             _releasingRaceEvent = false;
         }
@@ -561,63 +546,39 @@ internal partial class CoopSave {
     /// <summary>
     /// Makes the race of the local player won, because a member beat the racer.
     /// </summary>
-    private void WinRaceWithPartner(Fsm fsm) {
-        _raceWonHere = true;
-        var held = _raceHold;
-        _raceHold = null;
+    private void WinRaceWithPartner(RaceTry race) {
+        race.Won = true;
+        var held = race.Hold;
+        race.Hold = null;
 
         // In the middle of a race the game is told that the hero finished their laps, which is exactly what it hears
         // when the local player wins, so everything that listens for the end of a race hears it as well
-        if (held == null && fsm.ActiveStateName == RaceRunningState && FinishHeroLaps(fsm)) {
-            Logger.Info("A member won the race, so the laps of the local player were finished for them");
+        if (held == null && race.Fsm.ActiveStateName == RaceRunningState) {
+            Logger.Info("[Race] A member won, so the laps of the local player are finished for them");
+            race.Track.heroLapsCompleted = race.Track.lapCount;
+            race.Track.CheckCompletion(true);
             return;
         }
 
         // After the racer finished, finishing the laps would tell the racer that the hero came second. So the win is
         // started directly, and it sets for itself everything a lost race had set on the way.
-        fsm.SetStateAsItRuns(RaceHeroWinState);
-
-        Logger.Info($"A member won the race, so it is won here too from '{held?.State ?? RaceRunnerEndState}'");
+        Logger.Info($"[Race] A member won, so it is won here too from '{race.Fsm.ActiveStateName}'");
+        race.Fsm.SetStateAsItRuns(RaceHeroWinState);
     }
 
     /// <summary>
-    /// Tells the track of the racer that the hero finished all their laps.
+    /// The local player beat the racer, which wins the race for the members who run it with them too.
     /// </summary>
-    /// <returns>Whether it could be told.</returns>
-    private static bool FinishHeroLaps(Fsm fsm) {
-        if (RunnerControllerField == null || HeroLapsField == null || LapCountField == null ||
-            CheckCompletionMethod == null || fsm.GameObject == null) {
-            return false;
-        }
-
-        var runner = fsm.GameObject.GetComponent<SplineRunner>();
-        if (runner == null || RunnerControllerField.GetValue(runner) is not SprintRaceController track ||
-            track == null || LapCountField.GetValue(track) is not int laps) {
-            return false;
-        }
-
-        HeroLapsField.SetValue(track, laps);
-        CheckCompletionMethod.Invoke(track, [true]);
-        return true;
-    }
-
-    /// <summary>
-    /// The local player beat the racer, which wins the race for the members too.
-    /// </summary>
-    private void OnLocalRaceWon() {
+    private void OnLocalRaceWon(RaceTry race) {
         // Won with a member, who knows
-        if (_raceWonHere) {
+        if (race.Won) {
             return;
         }
 
-        _raceWonHere = true;
-        if (_raceWonBy.Count > 0) {
-            return;
-        }
-
-        SendRaceResult(RaceWon);
-        var racing = GetCheckedMembers().FindAll(member =>
-            _racingMembers.Contains(member.Id) && member.IsInLocalScene
+        race.Won = true;
+        SendRaceResult(race, RaceWon);
+        var racing = GetCheckedMembers().FindAll(
+            member => race.Together.ContainsKey(member.Id) && member.IsInLocalScene
         );
         if (racing.Count > 0) {
             var names = JoinNames(racing.Select(member => member.Username));
@@ -626,50 +587,171 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// A member is at the start line, won or is out.
+    /// Has the racer go as fast as the player in front makes it in the game that runs it, and in the others as it goes
+    /// there: at the speed that it has there, faster or slower by what it is behind or ahead, and dashing forward as it
+    /// does there. How it runs the track, its jumps, turns and dashes down, comes from the track, alike in each game.
+    /// One that no other player races along goes as the game has it.
+    /// </summary>
+    private void OnRacerGoes(Action<SplineRunner> orig, SplineRunner self) {
+        if (_race is not { } race || race.Racer != self || GetMembersOnTrack(race) is not { Count: > 0 } others) {
+            orig(self);
+            return;
+        }
+
+        var hero = self.hero;
+        var laps = race.Track.heroLapsCompleted;
+        if (RunsRacer(race, others)) {
+            foreach (var other in others) {
+                var body = other.PlayerObject!.transform;
+                var lapsOfOther = race.Laps.GetValueOrDefault(other.Id);
+                if (AlongTrack(race, lapsOfOther, body) > AlongTrack(race, race.Track.heroLapsCompleted, self.hero)) {
+                    self.hero = body;
+                    race.Track.heroLapsCompleted = lapsOfOther;
+                }
+            }
+        } else {
+            // Nobody is ahead of it, and its next pick of a speed never comes: the game that runs it has both
+            race.Track.heroLapsCompleted = -1;
+            self.speedChangeDelayLeft = 1f;
+            if (race.There is { } there) {
+                if (there.Dashes > race.Dashes) {
+                    self.nextDashTime = 0;
+                    if (self.CanDashForward()) {
+                        self.DashForward();
+                    }
+
+                    race.Dashes = there.Dashes;
+                }
+
+                var since = there.Stands ? 0f : there.Speed * (Time.unscaledTime - there.At);
+                var behind = there.Along + since - race.RacerAlong;
+                race.NoteApart(behind);
+                var most = RacerMakesUpAtMost * there.Speed;
+                self.currentTargetSpeed = there.Speed + Mathf.Clamp(behind * RacerMakesUp, -most, most);
+                self.currentSpeed = self.currentTargetSpeed;
+            }
+        }
+
+        // One that has just started to dash is moved by that from the next frame on
+        if (self.dashTimeLeft <= 0f) {
+            orig(self);
+        }
+
+        self.hero = hero;
+        race.Track.heroLapsCompleted = laps;
+    }
+
+    /// <summary>
+    /// The members who race the local player's racer along with them now, on the same track: in the room, not out, and
+    /// with a body here.
+    /// </summary>
+    private List<ClientPlayerData> GetMembersOnTrack(RaceTry race) {
+        return GetMembersStillRacing(race).FindAll(
+            member => race.Together[member.Id].SameTrack && member.PlayerObject != null
+        );
+    }
+
+    /// <summary>
+    /// Whether this game runs the racer for the members who race it along with the local player.
+    /// </summary>
+    private static bool RunsRacer(RaceTry race, List<ClientPlayerData> others) {
+        return others.TrueForAll(other => race.Together[other.Id].Order > race.OwnOrder);
+    }
+
+    /// <summary>
+    /// How far along the race a player is.
+    /// </summary>
+    private static float AlongTrack(RaceTry race, int laps, Transform body) {
+        return laps * race.Track.TotalPathDistance + race.Track.GetDistanceAlongSpline(body.position);
+    }
+
+    /// <summary>
+    /// Tells the members who race along how many laps the local player has as they finish one, and, in the game that
+    /// runs the racer, how it goes, a few times a second and as it dashes forward, stops or goes on.
+    /// </summary>
+    private void TellRace(RaceTry race) {
+        if (!race.Started || GetMembersOnTrack(race) is not { Count: > 0 } others) {
+            return;
+        }
+
+        if (race.Track.heroLapsCompleted != race.LapsTold) {
+            race.LapsTold = race.Track.heroLapsCompleted;
+            SendRace(null, RaceLap, race);
+        }
+
+        var stands = race.Racer.isInCustomAnim;
+        if (!race.Racer.isFollowingPath || !RunsRacer(race, others) ||
+            Time.unscaledTime < race.TellRacerAt && stands == race.StandsTold && race.Dashes == race.DashesTold) {
+            return;
+        }
+
+        race.TellRacerAt = Time.unscaledTime + RacerTellInterval;
+        race.StandsTold = stands;
+        race.DashesTold = race.Dashes;
+        SendRace(null, RaceRacer, race);
+    }
+
+    /// <summary>
+    /// A word of a member about the race.
     /// </summary>
     private void OnRace(ClientPlayerData player, CoopSaveUpdate update) {
+        if (!_checkedMembers.Contains(player.Id) || update.Scene != SceneUtil.GetCurrentSceneName()) {
+            return;
+        }
+
         try {
-            if (!_checkedMembers.Contains(player.Id) || update.Scene != SceneUtil.GetCurrentSceneName()) {
+            var at = Time.unscaledTime - WordAge(update.Values[0]);
+            if (update.PartCount == RaceReady) {
+                Logger.Info($"[Race] {player.Username} is at the start line of '{update.ObjectPath}'");
+                if (_race is { Started: true } running) {
+                    // They leave the line by themselves as they hear it
+                    SendRace(player.Id, RaceRunsAlready, running);
+                } else {
+                    _atRaceStart[player.Id] = (at, update.ObjectPath);
+                }
+
+                return;
+            }
+
+            if (_race is not { } race) {
+                return;
+            }
+
+            if (update.PartCount == RaceRunsAlready) {
+                race.RunAlready.Add(player.Id);
+                // An answer that comes once the local player has left the line with them parts the two all the same
+                if (race.Together.Remove(player.Id)) {
+                    Chat(RacesAloneNote(player.Username));
+                }
+
+                return;
+            }
+
+            // Nothing is taken of one who runs by themselves (the user, 12-31)
+            if (!race.Together.ContainsKey(player.Id)) {
                 return;
             }
 
             switch (update.PartCount) {
-                case RaceReady:
-                    OnPartnerRaceReady(player, false);
-                    break;
-                case RaceReadyAnswer:
-                    OnPartnerRaceReady(player, true);
-                    break;
-                case RaceWon:
-                    if (_raceFsm == null || _raceWonHere) {
-                        return;
-                    }
-
-                    var first = _raceWonBy.Count == 0;
-                    _raceWonBy.Add(player.Id);
-                    if (first) {
+                case RaceWon when !race.Won:
+                    if (race.WonBy.Count == 0) {
                         Chat(Lang.Pick(
                             $"{player.Username} won, and so did you!", $"{player.Username} 赢了，你也算赢！"
                         ));
                     }
 
-                    Logger.Info($"{player.Username} won the race");
+                    race.WonBy.Add(player.Id);
+                    Logger.Info($"[Race] {player.Username} won");
                     break;
                 case RaceOut:
-                    if (_raceFsm == null) {
-                        return;
-                    }
-
-                    _raceOutMembers.Add(player.Id);
-                    if (_raceHold == null && _raceStarted && !_raceWonHere && _racingMembers.Contains(player.Id)) {
-                        Chat(Lang.Pick(
-                            $"{player.Username} didn't beat the racer. It's up to you now!",
-                            $"{player.Username} 没赢，就看你{(GetMembersStillRacing().Count == 0 ? "" : "们")}的了！"
-                        ));
-                    }
-
-                    Logger.Info($"{player.Username} is out of the race");
+                    race.Out.Add(player.Id);
+                    Logger.Info($"[Race] {player.Username} can't win any more");
+                    break;
+                case RaceLap:
+                    race.Laps[player.Id] = update.Part;
+                    break;
+                case RaceRacer when race.Together[player.Id].SameTrack:
+                    race.There = (update.Values[1], update.Values[2], update.Values[3] > 0f, update.Part, at);
                     break;
             }
         } catch (Exception e) {
@@ -678,68 +760,40 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// A member got to the start line: the local player who waits there starts with them once every member in the room
-    /// is there, one who is not there yet starts at once when they get there, and one who already started tells them to
-    /// start too.
-    /// </summary>
-    /// <param name="player">The member.</param>
-    /// <param name="answer">Whether this answers a word of the local player, which is never answered again.</param>
-    private void OnPartnerRaceReady(ClientPlayerData player, bool answer) {
-        if (_raceFsm is { } fsm && _raceHold is { IsStart: true }) {
-            _raceReadyAt[player.Id] = Time.unscaledTime;
-            var room = GetCheckedMembers().FindAll(member => member.IsInLocalScene);
-            var waiting = room.FindAll(member => !IsAtRaceStartLine(member.Id));
-            if (waiting.Count > 0) {
-                var missing = JoinNames(waiting.Select(member => member.Username));
-                Chat(Lang.Pick($"Still waiting for {missing}.", $"还在等 {missing}。"));
-                return;
-            }
-
-            RaceTogetherWith(room);
-            ReleaseRaceHold(fsm, null);
-            return;
-        }
-
-        // They got there after the local player stopped waiting. How their race ends still counts for everyone, and
-        // they are only waiting for this word.
-        if (_raceFsm != null && _raceStarted) {
-            _racingMembers.Add(player.Id);
-            if (!answer) {
-                SendRace(player.Id, RaceReadyAnswer);
-                Logger.Info($"{player.Username} reached the start line after the race started here");
-            }
-
-            return;
-        }
-
-        _raceReadyAt[player.Id] = Time.unscaledTime;
-        Logger.Info($"{player.Username} is at the start line");
-    }
-
-    /// <summary>
     /// Tells the members how the race ended for the local player, once.
     /// </summary>
-    private void SendRaceResult(ushort result) {
-        if (_raceResultSent) {
+    private void SendRaceResult(RaceTry race, ushort result) {
+        if (race.ResultSent) {
             return;
         }
 
-        _raceResultSent = true;
-        if (_checkedMembers.Count > 0) {
-            SendRace(null, result);
-        }
+        race.ResultSent = true;
+        SendRace(null, result, race);
     }
 
     /// <summary>
     /// Sends a word about the race to one member, or to every member when no member is given; a game takes it only in
     /// the room of the race.
     /// </summary>
-    private void SendRace(ushort? targetId, ushort what) {
+    private void SendRace(ushort? targetId, ushort what, RaceTry race) {
         var update = new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.Race,
             PartCount = what,
-            Scene = SceneUtil.GetCurrentSceneName()
+            Scene = SceneUtil.GetCurrentSceneName(),
+            Values = [_netClient.UpdateManager.AverageRtt]
         };
+        switch (what) {
+            case RaceReady:
+                update.ObjectPath = race.TrackName;
+                break;
+            case RaceLap:
+                update.Part = (ushort) race.LapsTold;
+                break;
+            case RaceRacer:
+                update.Part = (ushort) race.Dashes;
+                update.Values.AddRange([race.RacerAlong, race.Racer.currentSpeed, race.StandsTold ? 1f : 0f]);
+                break;
+        }
 
         if (targetId is { } id) {
             update.TargetId = id;
@@ -754,33 +808,168 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// An event of the racer that waits for the partner.
+    /// A try of a race of the local player.
     /// </summary>
-    private sealed class RaceHold {
-        public RaceHold(string state, string eventName, bool isStart) {
-            State = state;
-            EventName = eventName;
-            IsStart = isStart;
+    private sealed class RaceTry(Fsm fsm, SplineRunner racer) {
+        /// <summary>
+        /// The FSM of the racer.
+        /// </summary>
+        public Fsm Fsm { get; } = fsm;
+
+        /// <summary>
+        /// What moves the racer along the track.
+        /// </summary>
+        public SplineRunner Racer { get; } = racer;
+
+        /// <summary>
+        /// The track, which the racer has once the FSM has picked it.
+        /// </summary>
+        public SprintRaceController Track => Racer.raceController;
+
+        /// <summary>
+        /// The name of the track, which differs between two saves that have not won the same ones.
+        /// </summary>
+        public string TrackName => Track.name;
+
+        /// <summary>
+        /// How far along the race the racer is.
+        /// </summary>
+        public float RacerAlong => Track.runnerLapsCompleted * Track.TotalPathDistance + Racer.splineDistance;
+
+        /// <summary>
+        /// Whether the local player left the start line.
+        /// </summary>
+        public bool Started { get; set; }
+
+        /// <summary>
+        /// The event of the racer that waits for the members, or null.
+        /// </summary>
+        public RaceHold? Hold { get; set; }
+
+        /// <summary>
+        /// Whether the local player won, by beating the racer or with a member.
+        /// </summary>
+        public bool Won { get; set; }
+
+        /// <summary>
+        /// Whether the members were told how the race ended for the local player.
+        /// </summary>
+        public bool ResultSent { get; set; }
+
+        /// <summary>
+        /// The members who said that they run already, as the local player got to the start line.
+        /// </summary>
+        public HashSet<ushort> RunAlready { get; } = [];
+
+        /// <summary>
+        /// The members who left the start line with the local player, each with their place in the order of the save
+        /// keys (see <see cref="OrderOf(GameObject)"/>) and whether they run the same track.
+        /// </summary>
+        public Dictionary<ushort, (int Order, bool SameTrack)> Together { get; } = new();
+
+        /// <summary>
+        /// The place of the local player in the order of the save keys.
+        /// </summary>
+        public int OwnOrder { get; set; }
+
+        /// <summary>
+        /// Those of them who beat the racer, any one of whom wins the race for everyone.
+        /// </summary>
+        public HashSet<ushort> WonBy { get; } = [];
+
+        /// <summary>
+        /// Those of them who can't win any more.
+        /// </summary>
+        public HashSet<ushort> Out { get; } = [];
+
+        /// <summary>
+        /// How many laps each of them has.
+        /// </summary>
+        public Dictionary<ushort, int> Laps { get; } = new();
+
+        /// <summary>
+        /// How many laps of the local player, and what of the racer, the members were told last, and when they are told
+        /// of the racer next, in unscaled seconds.
+        /// </summary>
+        public int LapsTold { get; set; }
+
+        public int DashesTold { get; set; }
+
+        public bool StandsTold { get; set; }
+
+        public float TellRacerAt { get; set; }
+
+        /// <summary>
+        /// How often the racer dashed forward here.
+        /// </summary>
+        public int Dashes { get; set; }
+
+        /// <summary>
+        /// How the racer went in the game that runs it as it last told: how far along the race it was, how fast it
+        /// went, whether it stood, as for a jump, how often it had dashed forward, and when that was, in unscaled
+        /// seconds of this game.
+        /// </summary>
+        public (float Along, float Speed, bool Stands, int Dashes, float At)? There { get; set; }
+
+        /// <summary>
+        /// How far the racer was from where it is in the game that runs it: last, at most, and in how many looks.
+        /// </summary>
+        private (float Last, float Most, int Looks) _apart;
+
+        /// <summary>
+        /// Notes how far the racer is from where it is in the game that runs it.
+        /// </summary>
+        public void NoteApart(float apart) {
+            _apart = (apart, Mathf.Max(_apart.Most, Mathf.Abs(apart)), _apart.Looks + 1);
         }
 
         /// <summary>
-        /// The state the racer waits in. Leaving it for any other reason ends the wait.
+        /// Writes down how the race went.
         /// </summary>
-        public string State { get; }
+        public void WriteDown() {
+            var apart = _apart.Looks == 0
+                ? ""
+                : $", which was {_apart.Last:F1} behind where the game that runs it had it at last, and " +
+                  $"{_apart.Most:F1} off at most";
+            Logger.Info(
+                $"[Race] Over: {(Won ? "won" : "lost")}, {Track.heroLapsCompleted} lap(s) of the player and " +
+                $"{Track.runnerLapsCompleted} of the racer{apart}"
+            );
+        }
+    }
+
+    /// <summary>
+    /// An event of the racer that waits for the members.
+    /// </summary>
+    /// <param name="state">The state the racer waits in. Leaving it for any other reason ends the wait.</param>
+    /// <param name="eventName">The event that is sent on once the wait is over.</param>
+    /// <param name="isStart">Whether it is the start line rather than a lost race.</param>
+    private sealed class RaceHold(string state, string eventName, bool isStart) {
+        public string State { get; } = state;
+
+        public string EventName { get; } = eventName;
+
+        public bool IsStart { get; } = isStart;
 
         /// <summary>
-        /// The event that is sent on once the wait is over.
-        /// </summary>
-        public string EventName { get; }
-
-        /// <summary>
-        /// Whether it is the start line rather than a lost race.
-        /// </summary>
-        public bool IsStart { get; }
-
-        /// <summary>
-        /// When the wait started.
+        /// When the wait started, in unscaled seconds.
         /// </summary>
         public float Since { get; } = Time.unscaledTime;
+
+        /// <summary>
+        /// Whether the local player was told why they wait.
+        /// </summary>
+        public bool WhyTold { get; private set; }
+
+        /// <summary>
+        /// Whether the local player is to be told why they wait now, which is once, after a while.
+        /// </summary>
+        public bool IsToSayWhy() {
+            if (WhyTold || Time.unscaledTime - Since < RaceWaitToldAfter) {
+                return false;
+            }
+
+            return WhyTold = true;
+        }
     }
 }

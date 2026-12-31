@@ -40,7 +40,7 @@ internal partial class CoopSave {
     /// Tells the members of what the game brings back after a rest and is saved now as dead, broken or gone off, as the
     /// save did not have it so yet. A member in the room has a creature's death from this word before the creature dies
     /// there too (see OwnCreatures), and one in another room finds it dead as they come in. Nothing of what a rest saves
-    /// on its way, just before it clears all of it: a member on a ride took the word of it only after that of the rest.
+    /// on its way, just before it clears all of it.
     /// </summary>
     private void OnBoolItemSaveValue(
         Action<PersistentBoolItem, PersistentItemData<bool>> orig,
@@ -127,12 +127,35 @@ internal partial class CoopSave {
     }
 
     /// <summary>
+    /// Tells every player that a rest or a death of the local player cleared the save of all that comes back after one,
+    /// among the words of what is gone until the next one, in the order that this game made them. The game saves what
+    /// stays as it is in the room of the bench once more as the rest is through. As a kind of packet of its own, the
+    /// rest was taken a frame after all else that came with it, and cleared that again: two creatures whose cages the
+    /// one had broken before they sat down beside them were out in the other's game alone (both logs of 12-31,
+    /// 22:07:42 and 22:09:59).
+    /// </summary>
+    public void TellRested() {
+        SendToMembers(new CoopSaveUpdate { Kind = CoopSaveUpdateKind.Rested });
+    }
+
+    /// <summary>
+    /// Brings back in this save what comes back after a rest or a death, as another player rested or died.
+    /// </summary>
+    private void OnRested(ClientPlayerData player) {
+        if (global::GameManager.instance is not { } gameManager) {
+            return;
+        }
+
+        BenchCoop.ResetSceneData(gameManager);
+        Logger.Info($"What comes back after a rest is back in the other rooms, as {player.Username} rested or died");
+    }
+
+    /// <summary>
     /// Keeps what is so in the game of another member until the next rest of either player so in this save too. In a
     /// room that this game has loaded, it comes to be so by itself, and is saved the same.
     /// </summary>
     private void OnUntilRest(ClientPlayerData player, CoopSaveUpdate update) {
-        if (GetCurrentMarker() is not { } marker || !IsMember(player, marker) || !IsFromMemberInSave(player) ||
-            SceneData.instance is not { } sceneData) {
+        if (!IsFromMemberInSave(player) || SceneData.instance is not { } sceneData) {
             return;
         }
 

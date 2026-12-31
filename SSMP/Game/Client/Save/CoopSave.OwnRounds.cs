@@ -21,7 +21,9 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// ahead half as fast, and one that stood elsewhere at the same step makes up the way as it goes on. It never slides
 /// while it stands, and never jumps but from one ground to another (see <see cref="PutOnItsGround"/>), and none of this
 /// goes for one in a fight that its moves at players put right (see <see cref="IsLevelByItsMoves"/>) (the user, 12-22),
-/// but for what blows in the middle of its way put it apart by (see <see cref="CompareStruck"/>). Nothing did before: a
+/// but for what blows in the middle of its way put it apart by (see <see cref="CompareStruck"/>). Where it looks at the
+/// ground for its way on it goes the way that the one there went, once it may stand elsewhere than that one (see
+/// <see cref="PicksFromElsewhere"/>). Nothing did before: a
 /// game that came into the room a moment later, or stood still as its player was hurt, had its creatures as much behind
 /// from then on, up to the half second after which they are set onto the latest step (see
 /// <see cref="MoveThroughWait"/>), which is 3 for a gull: more than ten seconds after a creature was last put right, 56
@@ -119,6 +121,27 @@ internal partial class CoopSave {
     /// (see <see cref="TimeApart"/>).
     /// </summary>
     private readonly Dictionary<object, float> _earlyBefore = new();
+
+    /// <summary>
+    /// How far each creature stood from where the scene host's did at the last step that both took, and when it took it
+    /// here (see <see cref="MayStandElsewhere"/>).
+    /// </summary>
+    private readonly Dictionary<GameObject, (float Off, float At)> _stoodApart = new();
+
+    /// <summary>
+    /// Until when a blow last knocked each creature back here (see <see cref="MayStandElsewhere"/>).
+    /// </summary>
+    private readonly Dictionary<GameObject, float> _knockedUntil = new();
+
+    /// <summary>
+    /// Whether each state goes on by an event by a look at the ground (see <see cref="PicksByGround"/>).
+    /// </summary>
+    private readonly Dictionary<(FsmState State, string Event), bool> _picksByGround = new();
+
+    /// <summary>
+    /// Whether each state machine takes its creature from point to point (see <see cref="GoesFromPointToPoint"/>).
+    /// </summary>
+    private readonly Dictionary<Fsm, bool> _goesFromPointToPoint = new();
 
     /// <summary>
     /// Whether each state is one of a round that its state machine goes by itself (see <see cref="GoesRound"/>).
@@ -534,6 +557,129 @@ internal partial class CoopSave {
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Registers the hooks on a blow knocking a creature back, and on the game putting one back within its bounds.
+    /// </summary>
+    private void RegisterKnockbackHooks() {
+        _hooks.Add(
+            typeof(Recoil).GetMethod(
+                nameof(Recoil.RecoilByDirection), InstanceFlags, null, [typeof(int), typeof(float)], null
+            ),
+            new Action<Action<Recoil, int, float>, Recoil, int, float>((orig, self, direction, magnitude) => {
+                orig(self, direction, magnitude);
+                if (self.IsRecoiling && OwnCreatures.Owning(self.gameObject) is { } creature) {
+                    _knockedUntil[creature] = Time.unscaledTime + self.recoilDuration;
+                }
+            })
+        );
+        _hooks.Add(typeof(ConstrainPosition), "LateUpdate", OnPutWithinBounds);
+    }
+
+    /// <summary>
+    /// Callback method for when the game puts a creature back that is beyond its bounds. From some it takes their speed
+    /// then, which one that is on its way back inside keeps: a boss at the end of its room, knocked beyond the bound by
+    /// a blow in the moment in which it set off at a player, stood there for its whole charge in that game, while it
+    /// charged 8.0 away in the other, where the blow came a moment later (two test games, 2027-01-01).
+    /// </summary>
+    private static void OnPutWithinBounds(Action<ConstrainPosition> orig, ConstrainPosition self) {
+        if (!self.cutVelocityOnConstrain || !self.TryGetComponent<Rigidbody2D>(out var body)) {
+            orig(self);
+            return;
+        }
+
+        var at = self.localSpace ? self.transform.localPosition : self.transform.position;
+        var speed = body.linearVelocity;
+        var offX = self.constrainX ? BeyondBy(at.x, self.xMin, self.xMax) : 0f;
+        var offY = self.constrainY ? BeyondBy(at.y, self.yMin, self.yMax) : 0f;
+        orig(self);
+        if ((offX != 0f || offY != 0f) && (offX == 0f || offX * speed.x < 0f) && (offY == 0f || offY * speed.y < 0f)) {
+            body.linearVelocity = speed;
+        }
+
+        static float BeyondBy(float value, float min, float max) {
+            return value < min ? value - min : value > max ? value - max : 0f;
+        }
+    }
+
+    /// <summary>
+    /// Notes how far a creature stood from where the scene host's did as each took a step.
+    /// </summary>
+    /// <param name="creature">The creature, or a part of it, which stands where it pleases.</param>
+    /// <param name="off">How far, 0 for one that was just put there.</param>
+    /// <param name="at">When it took the step here, or was put there, in seconds of real time.</param>
+    private void NoteStood(GameObject creature, float off, float at) {
+        if (!OwnCreatures.IsPart(creature)) {
+            _stoodApart[creature] = (off, at);
+        }
+    }
+
+    /// <summary>
+    /// Whether a creature may stand elsewhere here than the scene host's: it did at the last step that both took, by as
+    /// much as is made up (see <see cref="LeastRoundWay"/>), or a blow knocked it back here since, which each game has
+    /// a moment earlier or later in its way.
+    /// </summary>
+    private bool MayStandElsewhere(GameObject creature) {
+        var stood = _stoodApart.TryGetValue(creature, out var last);
+        return stood && last.Off >= LeastRoundWay ||
+               _knockedUntil.TryGetValue(creature, out var until) && (!stood || until > last.At);
+    }
+
+    /// <summary>
+    /// Whether a state machine goes on by a look at the ground around its creature (see <see cref="PicksByGround"/>)
+    /// that may stand elsewhere here than the scene host's (see <see cref="MayStandElsewhere"/>), whose step is the one
+    /// then, and puts it where that one stood: of a state machine that makes its moves, as no step of another puts it
+    /// anywhere (see MovesAt), and not on a way of its own from a blow here, which plays at once. The stag of the
+    /// clover woods looks before each hop whether there is ground ahead: knocked back in its hop here and before it in
+    /// the partner's game, it came down 1.8 from where it did there, found ground ahead where that one turned round at
+    /// the edge, and hopped off its ledge, to be set back half a second later (the user's log of 12-31, 21:07:38.794 to
+    /// 21:07:39.468).
+    /// </summary>
+    /// <param name="fsm">The state machine.</param>
+    /// <param name="eventName">The event of the way that it takes here.</param>
+    private bool PicksFromElsewhere(Fsm fsm, string eventName) {
+        return _cameInFrame.TryGetValue(fsm, out var came) && came == Time.frameCount &&
+               fsm.ActiveState is { } state && MakesMoves(fsm) && !_ownWays.Contains(fsm) &&
+               MayStandElsewhere(fsm.GameObject) && PicksByGround(state, eventName);
+    }
+
+    /// <summary>
+    /// Whether a state goes on by an event by a look that it takes once as it starts at the ground or the walls around
+    /// its creature: a ray from it that sends the state on as it hits or does not, or a test of what one found, or as
+    /// neither did. Found once for each state and event.
+    /// </summary>
+    private bool PicksByGround(FsmState state, string eventName) {
+        if (_picksByGround.TryGetValue((state, eventName), out var picks)) {
+            return picks;
+        }
+
+        var found = new HashSet<string>();
+        var looks = false;
+        var taken = eventName == FsmEvent.Finished.Name;
+        foreach (var action in state.Actions) {
+            if (!action.Enabled || !GamePatcher.LooksOnce(action)) {
+                continue;
+            }
+
+            var from = action switch {
+                RayCast2d ray => ray.fromGameObject,
+                RayCast2dV2 ray => ray.fromGameObject,
+                _ => null
+            };
+            if (from != null
+                    ? state.Fsm.GetOwnerDefaultTarget(from) is { } thing && thing != null &&
+                      thing.transform.IsChildOf(state.Fsm.GameObject.transform)
+                    : Entity.Action.FsmReader.ValueVariablesOf(action).Any(found.Contains)) {
+                found.UnionWith(Entity.Action.FsmReader.ValueVariablesStoredBy(action));
+                looks |= Array.Exists(state.Transitions, way => SendsIn(action, way.EventName) == false);
+                taken |= SendsIn(action, eventName) == false;
+            }
+        }
+
+        picks = looks && taken;
+        _picksByGround[(state, eventName)] = picks;
+        return picks;
     }
 
     /// <summary>

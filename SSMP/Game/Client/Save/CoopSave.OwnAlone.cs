@@ -46,6 +46,12 @@ internal partial class CoopSave {
     private readonly Dictionary<FsmState, bool> _reachesOthers = new();
 
     /// <summary>
+    /// Whether each state sends its creature off at a player (see <see cref="SetsOffAtAPlayer"/>), found as it is first
+    /// asked for.
+    /// </summary>
+    private readonly Dictionary<FsmState, bool> _setsOffAtAPlayer = new();
+
+    /// <summary>
     /// The state machine that this game sends on by itself, after it waited, the way that it had picked (see
     /// <see cref="GoOnAlone"/>), until it goes.
     /// </summary>
@@ -89,18 +95,57 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether a state machine that went on by itself as nothing came of the game that runs its creature, and is ahead
-    /// of that game since, waits for the step of that game before it goes into a move that reaches beyond the creature
-    /// (see <see cref="ReachesOthers"/>), unless that step came already: that game may have gone another way meanwhile.
-    /// A boss that went on so through its choice to its throw threw its pins, as it drew back there, and what throws
-    /// them picked otherwise in each game from then on (two test games, 12-23). Not one of a part, of whose steps the
-    /// others are told only those that they wait for (see TakeStepHere).
+    /// Whether a state machine that is ahead of the game that runs its creature waits for the step of that game before
+    /// it goes into a state, unless that step came already. Into a move that reaches beyond the creature (see
+    /// <see cref="ReachesOthers"/>), after it went on by itself as nothing came of that game, which may have gone
+    /// another way meanwhile: a boss that went on so through its choice to its throw threw its pins, as it drew back
+    /// there, and what throws them picked otherwise in each game from then on (two test games, 12-23). And into one
+    /// that sends it off at the player that it goes after (see <see cref="SetsOffAtAPlayer"/>), whose aim is that
+    /// game's: a fly of the clover woods, whose game had stood still for a moment in its wind-up, slashed off here
+    /// 0.1 s before it did there, at where this game had that player then, and was put 4.4 away after it (both logs of
+    /// 12-31, 21:28:46.754), and a boss between the two players evaded away from the one in each game, 7.7 apart (two
+    /// test games, 2027-01-01). Not one on a way of its own from a blow here, which plays at once, nor one of a part,
+    /// of whose steps the others are told only those that they wait for (see TakeStepHere).
     /// </summary>
     private bool WaitsAhead(Fsm fsm, FsmState toState) {
-        return KeptOwnSteps(fsm) is { } steps && steps.Exists(own => own.Alone) &&
-               !OwnCreatures.IsPart(fsm.GameObject) && ReachesOthers(fsm, toState) &&
+        return !OwnCreatures.IsPart(fsm.GameObject) &&
+               (SetsOffAtAPlayer(toState) && !_ownWays.Contains(fsm) ||
+                KeptOwnSteps(fsm) is { } steps && steps.Exists(own => own.Alone) && ReachesOthers(fsm, toState)) &&
                !(_keptOwnSteps.TryGetValue(fsm, out var kept) &&
                  kept.Exists(each => each.Step.StateName == toState.Name));
+    }
+
+    /// <summary>
+    /// Whether a state sends its creature off at where the player that it goes after is, by one look as the state
+    /// starts: at them, like the wild slash of a fly of the clover woods, as fast across as it works out from where
+    /// they are, like the leap of a hunter of the coral that comes down beside them, or the way that it faces as it
+    /// turns to them, like an evade away from them. Found once for each state.
+    /// </summary>
+    private bool SetsOffAtAPlayer(FsmState state) {
+        if (_setsOffAtAPlayer.TryGetValue(state, out var sets)) {
+            return sets;
+        }
+
+        var found = new HashSet<string>();
+        var turned = false;
+        foreach (var action in state.Actions) {
+            if (!action.Enabled || !VariablesOf(action, false).Any(found.Contains) &&
+                !(turned && action is SetVelocityByScale) &&
+                !(GamePatcher.LooksOnce(action) && GamePatcher.LooksAtAPlayerByMake(action))) {
+                continue;
+            }
+
+            if ((action is FireAtTarget || SetsSpeed(action)) && !IsGivenAnotherObject(action)) {
+                sets = !IsAboutAPlayer(state);
+                break;
+            }
+
+            found.UnionWith(VariablesOf(action, true));
+            turned |= action.GetType().Name.StartsWith("Face", StringComparison.Ordinal);
+        }
+
+        _setsOffAtAPlayer[state] = sets;
+        return sets;
     }
 
     /// <summary>

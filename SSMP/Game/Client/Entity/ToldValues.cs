@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using HutongGames.PlayMaker;
+using SSMP.Game.Client.Save;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
 
@@ -66,6 +67,12 @@ internal sealed class ToldValues {
     /// <see cref="FoundOfPlayer"/>).
     /// </summary>
     private static readonly ConditionalWeakTable<HutongGames.PlayMaker.Fsm, HashSet<string>> OfPlayer = new();
+
+    /// <summary>
+    /// The names of the variables by which each state machine picks an object by counting (see
+    /// <see cref="PickedByCount"/>).
+    /// </summary>
+    private static readonly ConditionalWeakTable<HutongGames.PlayMaker.Fsm, HashSet<string>> CountedPicks = new();
 
     /// <summary>
     /// The values, by the name of their variable.
@@ -272,6 +279,42 @@ internal sealed class ToldValues {
     }
 
     /// <summary>
+    /// The names of the variables of a state machine in which it keeps what it picks by counting on from one pick to
+    /// the next, like the point of its round that a flyer makes for (GetChildNum, ArrayGetNext), and of the numbers and
+    /// switches that it counts by, like which way round it goes. They go with every step of the creature, and the game
+    /// that takes the step, or got to it by itself, goes on from them: each game counts by itself, and one that had
+    /// gone a round more than the other made for another point than there at each pick from then on, through the same
+    /// states. A dragonfly of the clover woods was up to 10.6 from where it was in the other game for 20 s that way
+    /// (two test games, 2027-01-01).
+    /// </summary>
+    public static HashSet<string> PickedByCount(HutongGames.PlayMaker.Fsm fsm) {
+        return CountedPicks.GetValue(fsm, each => {
+            var actions = each.States.SelectMany(state => state.Actions).ToList();
+            var names = new HashSet<string>();
+            foreach (var pick in actions.Where(
+                         action => action is HutongGames.PlayMaker.Actions.GetChildNum or
+                             HutongGames.PlayMaker.Actions.ArrayGetNext
+                     )) {
+                names.UnionWith(Action.FsmReader.ValueVariablesOf(pick));
+                names.UnionWith(Action.FsmReader.ValueVariablesStoredBy(pick));
+                names.UnionWith(ObjectsStoredBy(pick));
+            }
+
+            // What works one of those numbers out works with others that go on from pick to pick as well
+            for (var known = -1; known != names.Count;) {
+                known = names.Count;
+                foreach (var action in actions) {
+                    if (Action.FsmReader.ValueVariablesStoredBy(action).Any(names.Contains)) {
+                        names.UnionWith(Action.FsmReader.ValueVariablesOf(action));
+                    }
+                }
+            }
+
+            return names;
+        });
+    }
+
+    /// <summary>
     /// Notes what the variables of a state machine of a creature hold as the room loaded it, before it runs (see
     /// <see cref="KeptBy"/>).
     /// </summary>
@@ -288,11 +331,12 @@ internal sealed class ToldValues {
     /// <summary>
     /// The names of the variables of a state machine of a creature in which it keeps what it did so far, which one who
     /// comes in later never saw it do: the numbers, points, switches and texts that are others than as the room loaded
-    /// it, like that a boss is in its second phase, but for what it found of this game's own player, and the pieces of
-    /// the creature that it changes for others, like the point that it flies to next. The state that it is in works
-    /// with some of them alone: a flyer that slowed down at one end of its round flew back to that end for one who came
-    /// in then, up to 6.6 from the one in the room (two test games, 12-23), and a boss that goes after them, whose game
-    /// runs it from then on, would have none of its phases behind it.
+    /// it, like that a boss is in its second phase, but for what it found of this game's own player, the pieces of the
+    /// creature that it changes for others, like the point that it flies to next, and the objects that it picked at
+    /// random or as the nearest. The state that it is in works with some of them alone: a flyer that slowed down at one
+    /// end of its round flew back to that end for one who came in then, up to 6.6 from the one in the room (two test
+    /// games, 12-23), and a boss that goes after them, whose game runs it from then on, would have none of its phases
+    /// behind it.
     /// </summary>
     public static IEnumerable<string> KeptBy(HutongGames.PlayMaker.Fsm fsm) {
         Loaded.TryGetValue(fsm, out var loaded);
@@ -303,7 +347,10 @@ internal sealed class ToldValues {
         }
 
         foreach (var action in fsm.States.SelectMany(state => state.Actions)) {
-            foreach (var name in OwnPiecesHeldBy(action, true)) {
+            var picked = SharedDice.Rolls(action) || action is HutongGames.PlayMaker.Actions.FindClosest
+                ? ObjectsStoredBy(action)
+                : [];
+            foreach (var name in OwnPiecesHeldBy(action, true).Concat(picked)) {
                 yield return name;
             }
         }

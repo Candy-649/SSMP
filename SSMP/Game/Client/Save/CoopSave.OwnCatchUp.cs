@@ -224,9 +224,13 @@ internal partial class CoopSave {
     /// state worked some of it out once more as it started here. Begun anew there, the step of an automaton that was
     /// about to put down its foot took it a whole step on, on the other foot, whose steps are longer: 2.4 apart by
     /// then, and 8.9 after 14 s; and a flyer that was about to turn round slowed down for all of 1.25 s once more, 4.1
-    /// apart (two test games, 12-23). Not where an ease or a tween of the state moves something from where it stood as
-    /// the state started, which is not told: that takes all of its time from where the thing is now, unless it is over
-    /// there by then, like the last bit of a fly's way to where it works for the next 5 s.
+    /// apart (two test games, 12-23). An ease or a tween that moves the creature itself starts from where it stood as
+    /// the state started there, which is told (see <see cref="TellOwnState"/>), and is run on as well: the great
+    /// dragonflies of the clover woods, which fly from point to point, fast first and slower and slower, had 1.6 s left
+    /// of the last 0.1 of their way as the user came in, took it anew here in 0.03 s, and were 7 to 20 from where they
+    /// were in the partner's game for over a minute (the user's log of 12-31, 21:21:31.361 to 21:22:39). Not where one
+    /// moves anything else from where it stood, which is not told: that takes all of its time from where the thing is
+    /// now, unless it is over there by then, like the last bit of a fly's way to where it works for the next 5 s.
     /// </summary>
     private void GoOnInStateAsThere(Fsm fsm, CoopSaveUpdate update) {
         if (fsm.ActiveState is not { } state || state.Name != update.StateName) {
@@ -235,7 +239,8 @@ internal partial class CoopSave {
 
         var there = update.Values[OwnStateTimeValue] + AgeOf(update);
         var longer = there - state.StateTime;
-        var runs = !GoingOn(state).Any(action => MovesFromStart(action) && !IsOverBy(action, there));
+        var runs = update.Values[OwnFromStartValue] > 0f ||
+                   !GoingOn(state).Any(action => MovesFromStart(action) && !IsOverBy(action, there));
         var ran = new List<string>();
         if (runs) {
             RunTimersOn(state, longer, false, ran);
@@ -273,6 +278,39 @@ internal partial class CoopSave {
         return action is iTweenFsmAction or AnimatePositionBy or AnimatePositionTo or AnimatePositionToV2 or
             AnimateRigidBody2DPositionTo or AnimateRigidBody2DPositionToV2 or AnimateRigidBodyYPositionTo or
             AnimateXPositionTo or AnimateYPositionTo or EasePosX;
+    }
+
+    /// <summary>
+    /// Whether an action moves the creature of its state machine that way, and no other object, nor turns or scales it,
+    /// nor moves it only up and down or across, while something else may take it the other way.
+    /// </summary>
+    private static bool MovesItFromStart(FsmStateAction action) {
+        return !IsGivenAnotherObject(action) &&
+               action is iTweenMoveTo or iTweenMoveBy or iTweenMoveAdd or AnimatePositionBy or AnimatePositionTo or
+                   AnimatePositionToV2 or AnimateRigidBody2DPositionTo or AnimateRigidBody2DPositionToV2;
+    }
+
+    /// <summary>
+    /// Whether all that a state moves over a while from where it stood as the state started, and that still goes on, is
+    /// the creature itself.
+    /// </summary>
+    private static bool MovesItselfFromStart(FsmState state) {
+        var movers = GoingOn(state).Where(MovesFromStart).ToList();
+        return movers.Count > 0 && movers.TrueForAll(MovesItFromStart);
+    }
+
+    /// <summary>
+    /// Whether a state machine takes its creature from point to point (see <see cref="MovesItFromStart"/>): what does
+    /// so has it where it has it in every frame, so nothing of a way that it is apart by is made up on it (see MakeUp),
+    /// and one that starts from elsewhere gets to the next point at another moment.
+    /// </summary>
+    private bool GoesFromPointToPoint(Fsm fsm) {
+        if (!_goesFromPointToPoint.TryGetValue(fsm, out var goes)) {
+            goes = fsm.States.Any(state => state.Actions.Any(action => action.Enabled && MovesItFromStart(action)));
+            _goesFromPointToPoint[fsm] = goes;
+        }
+
+        return goes;
     }
 
     /// <summary>

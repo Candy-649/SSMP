@@ -194,7 +194,7 @@ internal partial class CoopSave {
     /// chose at once.
     /// </summary>
     private string GetSenderKey(ushort playerId) {
-        return _playerData.TryGetValue(playerId, out var player) ? GetMemberKey(GetCurrentMarker(), player) : "";
+        return _playerData.TryGetValue(playerId, out var player) ? GetMemberKey(GetLoadedMarker(), player) : "";
     }
 
     /// <summary>

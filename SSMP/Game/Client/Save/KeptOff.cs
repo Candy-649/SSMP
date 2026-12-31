@@ -1,5 +1,5 @@
+using System;
 using System.Collections.Generic;
-using System.Reflection;
 using HutongGames.PlayMaker;
 using SSMP.Game.Client.Entity.Action;
 using UnityEngine;
@@ -9,40 +9,47 @@ namespace SSMP.Game.Client.Save;
 /// <summary>
 /// What is kept off this game's player while a creature, a thing or a machine of the room plays here what it does to
 /// another player: a catch, a hold, an extraction. Each action that is the player's own (see
-/// FsmReader.PlayersOwnActionsOf) goes by the figure of that player where it takes where the player is, or puts
-/// something at them (see FsmReader.PointAtFigure), and is switched off otherwise. The conch fly that drills along the
-/// player it caught took where the player was with an action that was switched off, drilled to the corner of the world
-/// and flew back from there, 92 away (the partner's log of 11-29, 15:18:02.168; the user).
+/// FsmReader.PlayersOwnActionsOf) goes by the figure of that player where it looks at a player (see
+/// GamePatcher.PointLooks) or puts something at them (see FsmReader.PointAtFigure), and is switched off otherwise. The
+/// conch fly that drills along the player it caught took where the player was with an action that was switched off,
+/// drilled to the corner of the world and flew back from there, 92 away (the partner's log of 11-29, 15:18:02.168; the
+/// user). The threads of the silk sucker, which it turns and stretches by where the player is, reached nobody (the
+/// partner's log of 11-29, 14:48:05.374). A boss turned to the player it had caught in their game alone, and sprang
+/// back from them to another side in each (the user, 12-31).
 /// </summary>
 internal sealed class KeptOff {
     /// <summary>
-    /// Each action, with the field that named this game's player and what it held where the action goes by a figure,
-    /// or with none where it is switched off.
+    /// What has each action act on this game's player again.
     /// </summary>
-    private readonly List<(FsmStateAction Action, FieldInfo? Field, object? Before)> _actions = [];
+    private readonly List<Action> _back = [];
 
     /// <summary>
     /// How many actions are kept off.
     /// </summary>
-    public int Count => _actions.Count;
+    public int Count => _back.Count;
 
     /// <summary>
     /// Switches an action off.
     /// </summary>
     public void Off(FsmStateAction action) {
         action.Enabled = false;
-        _actions.Add((action, null, null));
+        _back.Add(() => action.Enabled = true);
     }
 
     /// <summary>
     /// Has an action go by the figure of another player, if it is one that can. Whether it does.
     /// </summary>
     public bool Point(FsmStateAction action, GameObject figure) {
+        if (GamePatcher.PointLooks(action, figure)) {
+            _back.Add(() => GamePatcher.GiveBackAims(action));
+            return true;
+        }
+
         if (FsmReader.PointAtFigure(action, figure) is not { } pointed) {
             return false;
         }
 
-        _actions.Add((action, pointed.Field, pointed.Before));
+        _back.Add(() => pointed.Field.SetValue(action, pointed.Before));
         return true;
     }
 
@@ -63,12 +70,8 @@ internal sealed class KeptOff {
     /// Has every action act on this game's player again.
     /// </summary>
     public void LetBackIn() {
-        foreach (var (action, field, before) in _actions) {
-            if (field != null) {
-                FsmReader.PointBack(action, field, before);
-            } else {
-                action.Enabled = true;
-            }
+        foreach (var back in _back) {
+            back();
         }
     }
 }

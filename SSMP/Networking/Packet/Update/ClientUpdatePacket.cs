@@ -39,8 +39,6 @@ internal class ClientUpdatePacket : UpdatePacket<ClientUpdatePacketId> {
                 return new ServerSettingsUpdate();
             case ClientUpdatePacketId.ChatMessage:
                 return new PacketDataCollection<ChatMessage>();
-            case ClientUpdatePacketId.SemiPersistentReset:
-                return new PacketDataCollection<GenericClientData>();
             case ClientUpdatePacketId.BattleSceneUpdate:
                 return new PacketDataCollection<BattleSceneUpdate>();
             case ClientUpdatePacketId.BossRoomUpdate:

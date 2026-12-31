@@ -15,8 +15,9 @@ namespace SSMP.Animation.Effects;
 /// Only the hero's own animation reached the other players, so they saw the figure of the player where the game had
 /// put the hidden hero: beside the creature's stand-in of them, the same player twice, or standing in the pit that the
 /// ride was about to bring them up from. The figure of a hidden player now hides for the other players too, as their
-/// hero does. The hero's own moves that hide it for effects of their own are left to the effects that show them. Being
-/// hidden is a look of the player, said with every update of theirs while it lasts (see <see cref="ILook"/>).
+/// hero does. The hero's own moves that hide it for effects of their own are left to the effects that show them. A
+/// player who comes into a room is hidden too for as long as their own screen is dark (see <see cref="ComesIn"/>).
+/// Being hidden is a look of the player, said with every update of theirs while it lasts (see <see cref="ILook"/>).
 /// </summary>
 internal class HeroHidden : ILook {
     /// <summary>
@@ -78,6 +79,23 @@ internal class HeroHidden : ILook {
         watcher.StartOver();
         _watcher = watcher;
     }
+
+    /// <summary>
+    /// Keeps the local player out of the others' sight until their own screen shows them the room that they come into
+    /// now. The game puts them there behind a dark screen, and only then has them walk in, sit, or lie on the ground
+    /// where they wake out of a dream, a second and more after the room is there: the others, whose screens are lit,
+    /// saw them stand there until they lay down only to get up. The pose was told ahead for the door of a dream alone,
+    /// and one who had died in the dream comes out of it another way (the user, 12-31).
+    /// </summary>
+    internal static void ComesIn() {
+        _watcher?.ComesIn();
+    }
+
+    /// <summary>
+    /// Whether the local player comes into a room that their dark screen has not shown them yet (see
+    /// <see cref="ComesIn"/>).
+    /// </summary>
+    internal static bool LocalHeroInTheDark => _watcher != null && _watcher.IsInTheDark;
 
     /// <summary>
     /// Whether the local hero is hidden now, as the other players are told.
@@ -172,6 +190,10 @@ internal class HeroHidden : ILook {
 
     /// <inheritdoc/>
     public byte[]? LocalLook() {
+        if (LocalHeroInTheDark) {
+            return HiddenByRoom;
+        }
+
         if (_watcher == null || !_watcher.IsHidden) {
             return null;
         }
@@ -227,6 +249,18 @@ internal class HeroHidden : ILook {
 /// </summary>
 internal class HeroHiddenWatcher : MonoBehaviour {
     /// <summary>
+    /// How opaque what the game lays over the screen is while nothing is seen through it, and below which the player
+    /// has seen the room, so that a dark screen after that is no part of their coming in any more.
+    /// </summary>
+    private const float ScreenIsDark = 0.99f, ScreenIsLit = 0.5f;
+
+    /// <summary>
+    /// Whether the hero came into a room that the screen has not shown yet.
+    /// </summary>
+    [NonSerialized]
+    private bool _comesIn;
+
+    /// <summary>
     /// Whether the FSM that holds the hero was looked for, which is once the hero runs.
     /// </summary>
     [NonSerialized]
@@ -263,6 +297,11 @@ internal class HeroHiddenWatcher : MonoBehaviour {
     private bool _hidden;
 
     /// <summary>
+    /// Whether the hero came into a room and the screen is still dark (see <see cref="HeroHidden.ComesIn"/>).
+    /// </summary>
+    public bool IsInTheDark => _comesIn && ScreenFaderState.Alpha >= ScreenIsDark;
+
+    /// <summary>
     /// Whether the hero is hidden, as last seen, which the other players are told.
     /// </summary>
     public bool IsHidden => _hidden;
@@ -282,6 +321,13 @@ internal class HeroHiddenWatcher : MonoBehaviour {
     }
 
     /// <summary>
+    /// Notes that the hero comes into a room now (see <see cref="HeroHidden.ComesIn"/>).
+    /// </summary>
+    public void ComesIn() {
+        _comesIn = true;
+    }
+
+    /// <summary>
     /// Notes that the room just hid the hero (see <see cref="HeroHidden.HiddenByTheRoom"/>).
     /// </summary>
     public void HiddenByTheRoom(bool byCreature) {
@@ -294,6 +340,10 @@ internal class HeroHiddenWatcher : MonoBehaviour {
             _lookedForFsm = true;
             _fsm = HeroHidden.FindHoldFsm(GetComponents<PlayMakerFSM>());
             _body = GetComponent<MeshRenderer>();
+        }
+
+        if (_comesIn && ScreenFaderState.Alpha < ScreenIsLit) {
+            _comesIn = false;
         }
 
         // Hornet's sprite is off for as long as the player plays the Knight, whose look says whether he is drawn (see

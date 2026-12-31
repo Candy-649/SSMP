@@ -34,6 +34,12 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// other (see <see cref="OnHover"/>). Its way is the same to the last digit so, for minutes: where a wall within its
 /// reach pushes it off or not hangs on a hair, and a push that one game leaves out has it fly another way from there on.
 /// Three such flyers were 1.3 to 3.3 apart as they set on a player after 5 to 131 s (both logs of 12-27).
+///
+/// What flies after something, as far beside it as it rolled, and rolls that anew after a while, like the flying
+/// pilgrims from one end of their patrol to the other, went on with what was left of that while from its last visit of
+/// the state: a member who had come in had none of that visit, and so had it go up and down at other times than the
+/// others for as long as they stayed, up to 3.1 apart (two test games, 2027-01-01). It rolls as each visit starts, in
+/// every game, and a member who comes in is told how it flies there now too.
 /// </summary>
 internal static partial class SharedDice {
     /// <summary>
@@ -47,10 +53,13 @@ internal static partial class SharedDice {
     ];
 
     /// <summary>
-    /// What an action that flies something about a place of its own goes by, as the code of the game has it: where the
-    /// place is, which way it speeds up now, and for how long yet. What chases something has not all of these.
+    /// What an action that flies something about goes by, as the code of the game has it. About a place of its own:
+    /// where the place is, which way it speeds up now, and for how long yet. After something: how far beside it, for
+    /// how long already, and for how long.
     /// </summary>
-    private static readonly string[] HoverFieldNames = ["startX", "startY", "accelX", "accelY", "waitTime"];
+    private static readonly string[][] HoverFieldNames = [
+        ["startX", "startY", "accelX", "accelY", "waitTime"], ["spreadX", "spreadY", "timer", "spreadResetTime"]
+    ];
 
     /// <summary>
     /// The fields of <see cref="HoverFieldNames"/> of each of those actions.
@@ -70,14 +79,14 @@ internal static partial class SharedDice {
                 continue;
             }
 
-            var fields = HoverFieldNames.Select(field => type.GetField(field, flags)).OfType<FieldInfo>().ToArray();
-            var hovers = fields.Length == HoverFieldNames.Length;
-            if (hovers) {
+            var fields = Array.Find(HoverFieldNames, names => type.GetField(names[^1], flags) != null)?
+                .Select(field => type.GetField(field, flags)).OfType<FieldInfo>().ToArray();
+            if (fields != null) {
                 HoverFields[type] = fields;
             }
 
             Action<Action<FsmStateAction>, FsmStateAction> detour =
-                hovers && methodName == "DoBuzz" ? OnHover : OnBuzz;
+                fields != null && methodName == "DoBuzz" ? OnHover : OnBuzz;
             yield return (method, detour);
         }
     }
@@ -98,11 +107,12 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
-    /// Hook for a step of an action that flies something about a place of its own, with the dice of the visit of its
-    /// state (see <see cref="OnBuzz"/>): where it is behind, as this game stood still, the rest of the step goes by at
-    /// once (see <see cref="EndStep"/>) and it takes the next, which the other games had it take while this one stood
-    /// still. Not while a blow pushes it back, whose steps move its body, which a move of the object in the same step
-    /// undoes.
+    /// Hook for a step of an action that flies something about, with the dice of the visit of its state (see
+    /// <see cref="OnBuzz"/>): where one that flies about a place of its own is behind, as this game stood still, the
+    /// rest of the step goes by at once (see <see cref="EndStep"/>) and it takes the next, which the other games had it
+    /// take while this one stood still. Not while a blow pushes it back, whose steps move its body, which a move of the
+    /// object in the same step undoes. Nor one that flies after something, which its creature's rounds put level (see
+    /// CoopSave.OwnRounds).
     ///
     /// It starts to fly as its state does in a frame, which its first wait counts for as long as the frame is, in each
     /// game another while: it counts for a step of the physics. And it left its last visit of the state in the middle
@@ -123,6 +133,10 @@ internal static partial class SharedDice {
 
         using (run.Roll()) {
             orig(self);
+        }
+
+        if (self is ChaseObject or ChaseObjectSpread) {
+            return;
         }
 
         if (starts) {
@@ -170,9 +184,9 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
-    /// How something flies about a place of its own in the state that a state machine is in: for each action of the state
-    /// that has it do so, how long it is behind, in seconds, with what it goes by (see <see cref="HoverFieldNames"/>),
-    /// and its dice. Null where none does.
+    /// How something flies about in the state that a state machine is in: for each action of the state that has it do
+    /// so, how long it is behind, in seconds, with what it goes by (see <see cref="HoverFieldNames"/>), and its dice.
+    /// Null where none does.
     /// </summary>
     public static (List<float> Fields, List<int> Dice)? HoversOf(Fsm fsm) {
         List<float> values = [];
@@ -187,7 +201,7 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
-    /// Has something fly about a place of its own as it did in another game some time ago (see <see cref="HoversOf"/>).
+    /// Has something fly about as it did in another game some time ago (see <see cref="HoversOf"/>).
     /// </summary>
     /// <param name="fsm">The state machine, in the state that it was in there.</param>
     /// <param name="values">What its actions went by there.</param>
@@ -196,7 +210,7 @@ internal static partial class SharedDice {
     public static void PutHovers(Fsm fsm, IReadOnlyList<float> values, IReadOnlyList<int> dice, float ago) {
         var value = 0;
         var die = 0;
-        foreach (var (action, fields, run) in HoveringIn(fsm)) {
+        foreach (var (action, fields, run) in dice.Count > 0 ? HoveringIn(fsm) : []) {
             run.GoOnFrom(ToState(dice, die), ago + values[value++]);
             die += StateSize;
             foreach (var field in fields) {
@@ -206,8 +220,8 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
-    /// The actions of the state that a state machine is in that fly something about a place of its own, each with what
-    /// it goes by and the run of its dice.
+    /// The actions of the state that a state machine is in that fly something about, each with what it goes by and the
+    /// run of its dice.
     /// </summary>
     private static IEnumerable<(FsmStateAction Action, FieldInfo[] Fields, Run Run)> HoveringIn(Fsm fsm) {
         foreach (var action in fsm.ActiveState?.Actions ?? []) {

@@ -802,7 +802,13 @@ internal partial class GamePatcher {
             return false;
         }
 
-        if (alertRange.GetComponentInParent<HealthManager>() == null) {
+        // Something with health, or a creature that every game runs by itself and that has none of its own, like the
+        // two that hide in the grass of the clover woods: each lies above another one, out of whose reach it goes as it
+        // lies down, and wakes that one as a player comes near. No range of theirs found anybody, and neither they nor
+        // the ones that they wake ever came out (the user's logs of 12-31)
+        if (alertRange.GetComponentInParent<HealthManager>() == null &&
+            (Entity.OwnCreatures.Owning(alertRange.gameObject) is not { } creature ||
+             creature.TryGetComponent<HealthManager>(out _))) {
             return false;
         }
 

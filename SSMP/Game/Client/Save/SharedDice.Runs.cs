@@ -59,6 +59,18 @@ internal static partial class SharedDice {
     }
 
     /// <summary>
+    /// Whether an action of the state that a state machine is in, by its number, has rolled in it already, and so is in
+    /// the middle of a run (see <see cref="RunOf"/>).
+    /// </summary>
+    private static bool IsInRun(PlayMakerFSM fsm, int roller) {
+        return fsm.Fsm.ActiveState is { } state && Array.Exists(
+            state.Actions,
+            action => Runs.TryGetValue(action, out var run) && run.Visit.Equals(state.RealStartTime) &&
+                      Identify(action, fsm) == roller
+        );
+    }
+
+    /// <summary>
     /// How much less time went by in this game than outside of it since it started, in seconds, and the frame that told
     /// it: a frame that takes over a third of a second counts as a third, and a hurt or a heavy blow has the time of the
     /// game stand still for a moment.

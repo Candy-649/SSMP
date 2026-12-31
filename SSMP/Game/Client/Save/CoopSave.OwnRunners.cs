@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using HutongGames.PlayMaker;
+using HutongGames.PlayMaker.Actions;
 using SSMP.Game.Client.Entity;
 using SSMP.Networking.Packet.Data;
 using UnityEngine;
@@ -470,12 +472,37 @@ internal partial class CoopSave {
     /// by the first step of it that it did not take here already, or by the first word of where it is in that state (see
     /// CoopSave.OwnFollows). The game that ran it until then is a round trip ahead of that one and would start the move
     /// from elsewhere, at the player where it has them, and what is different as such a move starts adds up over it, most
-    /// of all where it keeps its distance from the player. From that start on it is behind that game, as in any that
-    /// follows, and goes on by itself where it did before. Not one on a way of its own from a blow here, which plays at
-    /// once.
+    /// of all where it keeps its distance from the player. So does one that would go into a state that goes by the
+    /// players (see <see cref="GoesByPlayers"/>), whose step out of it waits for that game, and in which it runs, as it
+    /// ran before or as it sets off in it (see <see cref="SetsOffIn"/>): a round trip ahead, it ran on for so long as
+    /// it waited there, in the middle of its flight, and was put 4.0 back (the partner's log of 12-31, 23:01:32.736).
+    /// From that start on it is behind that game, as in any that follows, and goes on by itself where it did before.
+    /// Not one on a way of its own from a blow here, which plays at once.
     /// </summary>
     private bool WaitsForStart(Fsm fsm, FsmState state) {
-        return _awaitsStart.Contains(fsm) && !_ownWays.Contains(fsm) && KeepsAfterAPlayer(state);
+        return _awaitsStart.Contains(fsm) && !_ownWays.Contains(fsm) &&
+               (KeepsAfterAPlayer(state) ||
+                GoesByPlayers(state) && (SetsOffIn(state) || !StandsStill(fsm)));
+    }
+
+    /// <summary>
+    /// Whether a creature sets off in a state: it gives the creature a speed at which that runs rather than stands (see
+    /// <see cref="RunsPastSpeed"/>), or one that is worked out as it starts, or speeds it up.
+    /// </summary>
+    private static bool SetsOffIn(FsmState state) {
+        return Array.Exists(
+            state.Actions,
+            action => action.Enabled && SetsSpeed(action) && action switch {
+                SetVelocity2d set => Runs(set.x) || Runs(set.y) || set.vector is { IsNone: false } both &&
+                    (both.UseVariable || both.Value.magnitude >= RunsPastSpeed),
+                SetVelocityByScale set => Runs(set.speed) || Runs(set.ySpeed),
+                _ => !action.GetType().Name.StartsWith("Decelerate", StringComparison.Ordinal)
+            }
+        );
+
+        static bool Runs(FsmFloat speed) {
+            return speed is { IsNone: false } && (speed.UseVariable || Mathf.Abs(speed.Value) >= RunsPastSpeed);
+        }
     }
 
     /// <summary>

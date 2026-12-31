@@ -278,18 +278,6 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     }
 
     /// <summary>
-    /// Set that the player rested at a bench or died, which respawns semi-persistent objects, in the current packet.
-    /// </summary>
-    public void SetSemiPersistentReset() {
-        lock (Lock) {
-            CurrentUpdatePacket.SetSendingPacketData(
-                ServerUpdatePacketId.SemiPersistentReset,
-                new ReliableEmptyData()
-            );
-        }
-    }
-
-    /// <summary>
     /// How many updates of a two-player save were added to a packet, but for those that were taken back (see
     /// <see cref="TakeBackCoopSaveUpdates"/>).
     /// </summary>

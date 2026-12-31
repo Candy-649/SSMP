@@ -120,9 +120,12 @@ internal partial class CoopSave {
         PartSteps.Run($"tell {member.Username} how the struck things stand", () => SendStruckThingsTo(member));
         PartSteps.Run($"tell {member.Username} the grass cut here", () => SendCutGrassTo(member));
 
-        // Where its carts have rolled to, which their game loaded where they start (see CoopHits.Rolling)
+        // Where its carts and the leaves on its water have gone, which their game loaded where they start (see
+        // CoopHits.Rolling)
         if (cameIn) {
-            PartSteps.Run($"tell {member.Username} where the carts are", () => CoopHits.SendCartsTo(member, Send));
+            PartSteps.Run(
+                $"tell {member.Username} where the carts and leaves are", () => CoopHits.SendRollingTo(member, Send)
+            );
         }
 
         // Where the lifts of the room are (see CoopSave.Lifts)

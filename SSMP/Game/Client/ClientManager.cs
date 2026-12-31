@@ -367,7 +367,7 @@ internal class ClientManager {
         _pauseManager = new PauseManager(netClient);
         _gamePatcher = new GamePatcher(netClient);
         _benchCoop = new BenchCoop(
-            netClient, _playerData, () => _isHostingServer, () => AuthUtil.GetSaveKey(_modSettings.AuthKey)
+            _playerData, () => _isHostingServer, () => AuthUtil.GetSaveKey(_modSettings.AuthKey)
         );
         _enemyHealthCoop = new EnemyHealthCoop(
             _playerData, _serverSettings, health => _coopHits!.WorksOutLoss(health)
@@ -410,6 +410,7 @@ internal class ClientManager {
             StartsBossFight = _bossRoomCoop.StartsFight
         };
         _bossRoomCoop.BossFightStartedEvent += _coopSave.OnBossFightStarted;
+        _benchCoop.RestedEvent += _coopSave.TellRested;
 
         // How the battles stand, for those who walked in before it was settled that this game runs the room (see
         // EntityManager.SettledAsHostWithOthersIn)
@@ -448,7 +449,6 @@ internal class ClientManager {
     /// </summary>
     public void Initialize(ServerManager serverManager) {
         PartSteps.Run("set up the effects of the players' moves", () => _animationManager.Initialize(_serverSettings));
-        _animationManager.IsArriving = () => _bossRoomCoop.IsLocalPlayerArriving;
         PartSteps.Run("set up the map", _mapManager.Initialize);
 
         PartSteps.Run("set up the two-player save", _coopSave.Initialize);
@@ -652,10 +652,6 @@ internal class ClientManager {
             ClientUpdatePacketId.PlayerSetting,
             OnPlayerSettingUpdate
         );
-        _packetManager.RegisterClientUpdatePacketHandler<GenericClientData>(
-            ClientUpdatePacketId.SemiPersistentReset,
-            _benchCoop.OnSemiPersistentReset
-        );
         _packetManager.RegisterClientUpdatePacketHandler<BattleSceneUpdate>(
             ClientUpdatePacketId.BattleSceneUpdate,
             _arenaCoop.OnBattleSceneUpdate
@@ -705,7 +701,6 @@ internal class ClientManager {
         _packetManager.DeregisterClientUpdatePacketHandler(ClientUpdatePacketId.ServerSettingsUpdated);
         _packetManager.DeregisterClientUpdatePacketHandler(ClientUpdatePacketId.ChatMessage);
         _packetManager.DeregisterClientUpdatePacketHandler(ClientUpdatePacketId.PlayerSetting);
-        _packetManager.DeregisterClientUpdatePacketHandler(ClientUpdatePacketId.SemiPersistentReset);
         _packetManager.DeregisterClientUpdatePacketHandler(ClientUpdatePacketId.BattleSceneUpdate);
         _packetManager.DeregisterClientUpdatePacketHandler(ClientUpdatePacketId.BossRoomUpdate);
         _packetManager.DeregisterClientUpdatePacketHandler(ClientUpdatePacketId.CoopSaveUpdate);
@@ -1892,9 +1887,8 @@ internal class ClientManager {
 
             position = new Math_Vector2(transformPos.x, transformPos.y);
             scale = transform.localScale;
-            animationClipId = (ushort) _animationManager.ClipOfArrival(
-                global::GameManager.instance.GetEntryGateName()
-            );
+            animationClipId = (ushort) AnimationManager.GetCurrentAnimationClip();
+            HeroHidden.ComesIn();
         }
 
         Logger.Debug($"Sending EnterScene packet");

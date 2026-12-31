@@ -434,13 +434,21 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Whether a step of the scene host's, or the word of a game that follows it of something that told the creature,
-    /// puts the creature where it was there: one whose state machine makes its moves (see MovesAt), and a thing that
-    /// makes no move at a touch of a player (see <see cref="IsPlayersTouch"/>, <see cref="IsFlyingThing"/>), but where
-    /// it stays where it is (see StaysAtPut, StaysNear).
+    /// puts the creature where it was there: one whose state machine makes its moves (see MovesAt), a thing that makes
+    /// no move at a touch of a player (see <see cref="IsPlayersTouch"/>, <see cref="IsFlyingThing"/>), and one that
+    /// goes from point to point, as it is set onto the latest step there (see <see cref="IsSetOntoItsWay"/>), but
+    /// where it stays where it is (see StaysAtPut, StaysNear).
     /// </summary>
     private bool PutsThere(Fsm fsm, CoopSaveUpdate update, bool stays) {
-        return !stays && (MovesAt(fsm, update) || IsPlayersTouch(update) && IsFlyingThing(fsm.GameObject));
+        return !stays && (MovesAt(fsm, update) || IsPlayersTouch(update) && IsFlyingThing(fsm.GameObject) ||
+                          IsSetOntoItsWay(fsm));
     }
+
+    /// <summary>
+    /// Whether a creature that goes from point to point, by a state machine that makes no moves, is set onto the
+    /// latest step of another game now, which puts it where it was there.
+    /// </summary>
+    private bool IsSetOntoItsWay(Fsm fsm) => _settingOntoLatest && !MakesMoves(fsm) && GoesFromPointToPoint(fsm);
 
     /// <summary>
     /// Whether an action of a state that feels what touches the state machine's own object through a component of the

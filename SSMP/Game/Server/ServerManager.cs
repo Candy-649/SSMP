@@ -294,10 +294,6 @@ internal abstract class ServerManager {
             ServerUpdatePacketId.PlayerDisconnect,
             OnPlayerDisconnect
         );
-        _packetManager.RegisterServerUpdatePacketHandler(
-            ServerUpdatePacketId.SemiPersistentReset,
-            OnSemiPersistentReset
-        );
         PassOnFrom<BattleSceneUpdate>(ServerUpdatePacketId.BattleSceneUpdate, ClientUpdatePacketId.BattleSceneUpdate);
         PassOnFrom<BossRoomUpdate>(ServerUpdatePacketId.BossRoomUpdate, ClientUpdatePacketId.BossRoomUpdate);
         PassOnFrom<CoopSaveUpdate>(
@@ -326,7 +322,6 @@ internal abstract class ServerManager {
         _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.PlayerUpdate);
         _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.PlayerMapUpdate);
         _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.PlayerDisconnect);
-        _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.SemiPersistentReset);
         _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.BattleSceneUpdate);
         _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.BossRoomUpdate);
         _packetManager.DeregisterServerUpdatePacketHandler(ServerUpdatePacketId.CoopSaveUpdate);
@@ -1061,26 +1056,6 @@ internal abstract class ServerManager {
         foreach (var other in _playerData.Keys) {
             if (other != id) {
                 _netServer.GetUpdateManagerForClient(other)?.AddChatMessage(line);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Callback method for when a player rests at a bench or dies, which respawns semi-persistent objects such as
-    /// enemies. Every other player respawns them too, wherever they are, so that all players keep the same world.
-    /// </summary>
-    /// <param name="id">The ID of the player.</param>
-    private void OnSemiPersistentReset(ushort id) {
-        if (!_playerData.TryGetValue(id, out var playerData)) {
-            Logger.Warn($"Received SemiPersistentReset data, but player with ID {id} is not in mapping");
-            return;
-        }
-
-        Logger.Debug($"Received SemiPersistentReset data from ({id}, {playerData.Username})");
-
-        foreach (var otherId in _playerData.Keys) {
-            if (otherId != id) {
-                _netServer.GetUpdateManagerForClient(otherId)?.AddSemiPersistentResetData(id);
             }
         }
     }

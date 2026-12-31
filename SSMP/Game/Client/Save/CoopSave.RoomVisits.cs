@@ -158,6 +158,7 @@ internal partial class CoopSave {
         }
 
         _roomVisits[room.name] = visit;
+        _visitFlags[room.name] = RolledByTime.ToDictionary(flag => flag, FlagHere);
         _untoldVisit = (room.name, visit);
         Logger.Info(
             $"[Room visits] '{room.name}' starts its visit {visit} here, as nobody else is in it, which every " +
@@ -179,11 +180,21 @@ internal partial class CoopSave {
         }
 
         _untoldVisit = null;
-        SendToMembers(new CoopSaveUpdate {
+        SendToMembers(VisitOfRoom(told.Room, told.Visit));
+    }
+
+    /// <summary>
+    /// The word of a visit of a room, with what the flags that time rolls were as it started.
+    /// </summary>
+    private CoopSaveUpdate VisitOfRoom(string room, int visit) {
+        var flags = _visitFlags.GetValueOrDefault(room) ?? [];
+        return new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.RoomVisit,
-            Names = [told.Room],
-            Amounts = [told.Visit]
-        });
+            Names = [room],
+            Amounts = [visit],
+            FlagNames = flags.Keys.ToList(),
+            FlagValues = flags.Values.ToList()
+        };
     }
 
     /// <summary>
@@ -192,16 +203,22 @@ internal partial class CoopSave {
     /// alone, in a session before, could be higher than theirs of a room that one of them is in.
     /// </summary>
     private void ForgetRoomVisits() {
+        var here = _visitFlags.GetValueOrDefault(_visitRoom);
         _roomVisits.Clear();
+        _visitFlags.Clear();
+        _madeByTime.Clear();
         _visitsFrom = RollVisitsFrom();
         if (IsInGame() && _visitRoom.Length > 0) {
             _roomVisits[_visitRoom] = _visit;
+            _visitFlags[_visitRoom] = here ?? [];
         }
     }
 
     /// <summary>
     /// Tells a player who came to the server, or the members once the saves were checked with them (see FinishCheck),
-    /// how many visits each room had, as this game counts them, and from what number those of the others are counted.
+    /// how many visits each room had, as this game counts them, and from what number those of the others are counted;
+    /// and what the flags that time rolls are by it, with what they were as the visit of the room of the local player
+    /// started (see CoopSave.TimeRolls).
     /// </summary>
     /// <param name="to">The player who came to the server, or null for every member.</param>
     private void SendRoomVisits(ushort? to = null) {
@@ -209,7 +226,9 @@ internal partial class CoopSave {
             Kind = CoopSaveUpdateKind.RoomVisit,
             Key = (ulong) _visitsFrom,
             Names = _roomVisits.Keys.ToList(),
-            Amounts = _roomVisits.Values.ToList()
+            Amounts = _roomVisits.Values.ToList(),
+            FlagNames = _madeByTime.Keys.ToList(),
+            FlagValues = _madeByTime.Values.ToList()
         };
         Logger.Info(
             $"[Room visits] {(to == null ? "The members are" : $"Player {to} is")} told how many visits each of " +
@@ -218,6 +237,11 @@ internal partial class CoopSave {
         if (to is { } id) {
             update.TargetId = id;
             Send(update);
+            if (IsInGame() && _visitFlags.ContainsKey(_visitRoom)) {
+                var room = VisitOfRoom(_visitRoom, _visit);
+                room.TargetId = id;
+                Send(room);
+            }
         } else {
             SendToMembers(update);
         }
@@ -235,8 +259,10 @@ internal partial class CoopSave {
     /// </summary>
     private void OnRoomVisit(ClientPlayerData player, CoopSaveUpdate update) {
         var counts = update.Key != 0;
+        var flags = update.FlagNames.Zip(update.FlagValues, (flag, value) => (flag, value)).ToList();
         if (counts) {
             _visitsFrom = (int) update.Key;
+            flags.ForEach(made => _madeByTime[made.flag] = made.value);
         }
 
         var count = update.Names.Count;
@@ -248,6 +274,7 @@ internal partial class CoopSave {
                 _roomVisits[room] = System.Math.Max(had, visit);
             } else {
                 _roomVisits[room] = visit;
+                _visitFlags[room] = flags.ToDictionary(had => had.flag, had => had.value);
                 Logger.Info(
                     $"[Room visits] {player.Username} started the visit {visit} of '{room}'" +
                     (room == _visitRoom && visit != _visit

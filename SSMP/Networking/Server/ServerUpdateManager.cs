@@ -342,16 +342,6 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
     }
 
     /// <summary>
-    /// Add data that a player rested at a bench or died, which respawns semi-persistent objects, to the current packet.
-    /// </summary>
-    /// <param name="id">The ID of the player.</param>
-    public void AddSemiPersistentResetData(ushort id) {
-        lock (Lock) {
-            FindOrCreatePacketData<GenericClientData>(id, ClientUpdatePacketId.SemiPersistentReset);
-        }
-    }
-
-    /// <summary>
     /// Add something that happened in the world of another player's game to the current packet, as it came: whatever it
     /// carries goes on, and the packets to the other players hold the same one, which nothing changes any more. Copied
     /// field by field here, it dropped what it was given later: whether a creature blocked a blow came to no game, so

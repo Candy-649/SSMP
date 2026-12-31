@@ -551,9 +551,13 @@ internal enum CoopSaveUpdateKind : byte {
     WorldTrigger,
 
     /// <summary>
-    /// How the race of the sender against the racer of the room goes, in a race that both players run together.
-    /// <see cref="CoopSaveUpdate.PartCount"/> says what happened: the sender is at the start line, won, or is out, and
-    /// <see cref="CoopSaveUpdate.Scene"/> names the room.
+    /// How the race of the sender against the racer of the room goes, which the players run together.
+    /// <see cref="CoopSaveUpdate.PartCount"/> says what it tells: that the sender is at the start line of the track
+    /// that <see cref="CoopSaveUpdate.ObjectPath"/> names, runs already, won, or is out, how many laps they have
+    /// (<see cref="CoopSaveUpdate.Part"/>), or how the racer goes in the game that runs it: how often it dashed forward
+    /// (<see cref="CoopSaveUpdate.Part"/>), and in <see cref="CoopSaveUpdate.Values"/> how far along the race it is,
+    /// how fast it goes and whether it stands (1 or 0). The first of the values is always the time of the sender's game
+    /// to the server and back, in milliseconds. <see cref="CoopSaveUpdate.Scene"/> names the room.
     /// </summary>
     Race,
 
@@ -663,6 +667,12 @@ internal enum CoopSaveUpdateKind : byte {
     /// holds the number that one that is saved as a number is saved with, and nothing for one that is only set.
     /// </summary>
     UntilRest,
+
+    /// <summary>
+    /// The sender rested at a bench or died, after which the game brings back all that is so until then (see
+    /// <see cref="UntilRest"/>), in the save of every player, wherever they are.
+    /// </summary>
+    Rested,
 
     /// <summary>
     /// A thing that a strike sends one way or the other came to rest in the sender's game: a platform that slides along
@@ -924,9 +934,17 @@ internal enum CoopSaveUpdateKind : byte {
     /// <see cref="CoopSaveUpdate.Amounts"/> the number of each one's visit. With <see cref="CoopSaveUpdate.Key"/> 0,
     /// the sender's player came into the room with nobody else in it and started that visit; else they are how many
     /// visits each room had in the sender's game, of which every member keeps the higher, and the key is the number
-    /// after which those of a room that nobody was in yet are counted.
+    /// after which those of a room that nobody was in yet are counted. <see cref="CoopSaveUpdate.FlagNames"/> holds the
+    /// flags that the passing of time rolls and <see cref="CoopSaveUpdate.FlagValues"/> what each was as that visit
+    /// started, or what time made of it last (see CoopSave.TimeRolls).
     /// </summary>
     RoomVisit,
+
+    /// <summary>
+    /// What the passing of time rolled in the sender's game, which a room shows as it loads (see CoopSave.TimeRolls):
+    /// <see cref="CoopSaveUpdate.FlagNames"/> holds the flags and <see cref="CoopSaveUpdate.FlagValues"/> their values.
+    /// </summary>
+    TimeRolls,
 
     /// <summary>
     /// Which round of their dice the larvae of a range are at in the scene host's game (see
@@ -993,9 +1011,19 @@ internal enum CoopSaveUpdateKind : byte {
     PicksByTell,
 
     /// <summary>
-    /// Where a cart is in the room of the sender, sent to a member who comes into it (see CoopHits.Rolling):
+    /// Where a thing that rolls or drifts by itself, a cart or a leaf on the water, is in the room of the sender, sent
+    /// to a member who comes into it, and of a leaf as the sender's player pushes it (see CoopHits.Rolling):
     /// <see cref="CoopSaveUpdate.Scene"/> and <see cref="CoopSaveUpdate.ObjectPath"/> name it, and
-    /// <see cref="CoopSaveUpdate.Values"/> holds where it is and how fast it goes, each as x and y.
+    /// <see cref="CoopSaveUpdate.Values"/> holds where it is and how fast it goes, each as x and y, and of a leaf
+    /// <see cref="CoopSaveUpdate.Sequence"/> says how often it was pushed.
     /// </summary>
-    Cart
+    Rolling,
+
+    /// <summary>
+    /// The sender's player touched a star of a memory (see CoopSave.MemoryOrbs): <see cref="CoopSaveUpdate.Scene"/> and
+    /// <see cref="CoopSaveUpdate.ObjectPath"/> name it. Where that puts something into the save,
+    /// <see cref="CoopSaveUpdate.Names"/> holds the name of the field, and <see cref="CoopSaveUpdate.Amounts"/> the
+    /// number of the star in it, or nothing for a flag.
+    /// </summary>
+    MemoryOrb
 }

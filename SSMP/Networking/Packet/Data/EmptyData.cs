@@ -18,22 +18,3 @@ public sealed class EmptyData : IPacketData {
     public void ReadData(IPacket packet) {
     }
 }
-
-/// <summary>
-/// Packet data for empty data that should be reliable.
-/// </summary>
-public sealed class ReliableEmptyData : IPacketData {
-    /// <inheritdoc />
-    public bool IsReliable => true;
-
-    /// <inheritdoc />
-    public bool DropReliableDataIfNewerExists => true;
-
-    /// <inheritdoc />
-    public void WriteData(IPacket packet) {
-    }
-
-    /// <inheritdoc />
-    public void ReadData(IPacket packet) {
-    }
-}

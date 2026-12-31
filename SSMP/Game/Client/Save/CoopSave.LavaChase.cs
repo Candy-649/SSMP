@@ -961,10 +961,11 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether a lava is after the players in the room the local player is in, with a member on their feet in it too.
+    /// Whether something is after the players in the room the local player is in, with a member on their feet in it
+    /// too: a lava, or the spears below the shaft of the coral tower (see CoopSave.CoralShaft).
     /// </summary>
     private bool IsChaseWithMembers() {
-        return _lavaChase is { } chase && IsLavaChasing(chase) &&
+        return (_lavaChase is { } chase && IsLavaChasing(chase) || AreSpearsComing()) &&
                GetRoomMemberBodies().Exists(member => !_waitingMembers.ContainsKey(member.Id));
     }
 
@@ -1598,11 +1599,12 @@ internal partial class CoopSave {
     /// <summary>
     /// Stands up the members who died in the chase, beside the local player, once they have lain long enough and the
     /// local player is on their feet and has stood somewhere since the lava started, below which the game of the
-    /// member sets the lava down if it is near (see <see cref="SetLavaDownBelow"/>). In the room of the chase it is a
-    /// game whose player is standing that says when: a player who goes down there stops anyone being stood up beside
-    /// them, and with everyone down that is decided the same way in every game. With several members on their feet in
-    /// the room, whichever of their games says so first stands them up. From another room, with nobody on their feet
-    /// left in the room of the chase, they stand up where they fell.
+    /// member sets the lava down if it is near (see <see cref="SetLavaDownBelow"/>), or stands on the ground, in a room
+    /// without a lava, where a shaft has none on the way up. In the room of the chase it is a game whose player is
+    /// standing that says when: a player who goes down there stops anyone being stood up beside them, and with everyone
+    /// down that is decided the same way in every game. With several members on their feet in the room, whichever of
+    /// their games says so first stands them up. From another room, with nobody on their feet left in the room of the
+    /// chase, they stand up where they fell.
     /// </summary>
     /// <param name="hero">The hero controller.</param>
     private void UpdateChaseStandUp(HeroController hero) {
@@ -1626,12 +1628,16 @@ internal partial class CoopSave {
                 }
 
                 Vector2? spot = null;
-                if (_lavaChase is { } chase && chase.Scene == standUp.Scene) {
+                if (standUp.Scene == SceneUtil.GetCurrentSceneName()) {
                     // Not beside a player who is down or being put back after a burn, and only on a place the
-                    // local player stood on since the lava started, which can still be stood on
+                    // local player stood on since the lava started, which can still be stood on, or stands on now: on
+                    // the way up a shaft, a gate that shuts right behind them is no ground of theirs
+                    var beside = (Vector2) hero.transform.position;
                     if (hero.cState.dead || PlayerTargetRegistry.IsPlayerDown(hero.gameObject) ||
                         hero.cState.hazardDeath || hero.cState.hazardRespawning ||
-                        !TryGetOwnSafeSpot(chase, Time.unscaledTime - standUp.At >= StandUpFreshWait, out var beside)) {
+                        (_lavaChase is { } chase
+                            ? !TryGetOwnSafeSpot(chase, Time.unscaledTime - standUp.At >= StandUpFreshWait, out beside)
+                            : !hero.CheckTouchingGround() || hero.rb2d.linearVelocity.y > 0.001f)) {
                         continue;
                     }
 

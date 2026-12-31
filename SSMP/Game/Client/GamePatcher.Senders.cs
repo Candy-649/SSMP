@@ -358,7 +358,7 @@ internal partial class GamePatcher {
     /// <summary>
     /// How many players come before a player in the order that every game has the players in.
     /// </summary>
-    private static int OrderOf(GameObject player) => OrderOfPlayer?.Invoke(player) ?? 0;
+    internal static int OrderOf(GameObject player) => OrderOfPlayer?.Invoke(player) ?? 0;
 
     /// <summary>
     /// Whether a state of the FSM of a thing aims at a player (see <see cref="AimingStates"/>).

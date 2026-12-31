@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using Logger = SSMP.Logging.Logger;
 
@@ -23,18 +24,21 @@ namespace SSMP.Game.Client.Save;
 /// </summary>
 internal static partial class SharedDice {
     /// <summary>
-    /// The picks at random by their past picks of each state machine that started whose steps were written or put here,
-    /// in the order of its states and of their actions, the same in every game.
+    /// The picks of each state machine that started whose steps were written or put here that go by their past picks,
+    /// in the order of its states and of their actions, the same in every game: those at random, and those that take
+    /// the next of a row each time, like the next point of the round of a flyer, which count that inside themselves.
     /// </summary>
-    private static readonly Dictionary<HutongGames.PlayMaker.Fsm, SendRandomEventV4[]> PastPickers = new();
+    private static readonly Dictionary<
+        HutongGames.PlayMaker.Fsm, (SendRandomEventV4[] AtRandom, ArrayGetNext[] InTurn)
+    > PastPickers = new();
 
     /// <summary>
-    /// Writes what the picks at random of a state machine kept of their past picks (see <see cref="PutPastPicks"/>):
-    /// for each, whether it picked yet, and if so how many times in a row each of its ways came, then how many times
-    /// each did not.
+    /// Writes what the picks of a state machine kept of their past picks (see <see cref="PutPastPicks"/>): for each at
+    /// random, whether it picked yet, and if so how many times in a row each of its ways came, then how many times each
+    /// did not; then which of its row each other takes next.
     /// </summary>
     public static void WritePastPicks(BinaryWriter writer, HutongGames.PlayMaker.Fsm fsm) {
-        var picks = PastPickersOf(fsm);
+        var (picks, inTurn) = PastPickersOf(fsm);
         WriteCount(writer, picks.Length);
         foreach (var pick in picks) {
             writer.Write(pick.setupArrays);
@@ -43,11 +47,13 @@ internal static partial class SharedDice {
                 WriteCounts(writer, pick.trackingIntsMissed);
             }
         }
+
+        WriteCounts(writer, inTurn.Select(pick => pick.nextItemIndex).ToArray());
     }
 
     /// <summary>
-    /// Has the picks at random of a state machine go on from what the same picks of another game kept of their past
-    /// picks, as that game wrote them with a step that this one is put to (see <see cref="WritePastPicks"/>).
+    /// Has the picks of a state machine go on from what the same picks of another game kept of their past picks, as
+    /// that game wrote them with a step that this one is put to or got to by itself (see <see cref="WritePastPicks"/>).
     /// </summary>
     /// <param name="reader">What the picks are read from.</param>
     /// <param name="fsm">The state machine.</param>
@@ -57,9 +63,9 @@ internal static partial class SharedDice {
         BinaryReader reader,
         HutongGames.PlayMaker.Fsm fsm,
         HutongGames.PlayMaker.FsmState? but = null,
-        string whose = "there in the game whose step it is put to"
+        string whose = "there in the game whose step it takes"
     ) {
-        var picks = PastPickersOf(fsm);
+        var (picks, inTurn) = PastPickersOf(fsm);
         var count = ReadCount(reader);
         for (var i = 0; i < count; i++) {
             var setUp = reader.ReadBoolean();
@@ -77,14 +83,8 @@ internal static partial class SharedDice {
                 continue;
             }
 
-            // A machine of the room that dances to a beat is no creature, and has no place of one (see
-            // CoopSave.BeatMachines): asked for one, the log threw, and the step was lost (12-01, the dancers)
-            var place = Entity.OwnCreatures.RollsUnderPlace(fsm.GameObject)
-                ? Entity.OwnCreatures.PlaceOf(fsm.GameObject)
-                : ScenePath.Get(fsm.GameObject.transform);
-            Logger.Info(
-                $"[Own creatures] '{place}' picks at '{pick.State.Name}' of " +
-                $"'{fsm.Name}' from the past picks {whose}, {PastOf(setUp, inARow, missed)}, rather than its own, " +
+            Log(
+                pick, PastOf(setUp, inARow, missed),
                 PastOf(pick.setupArrays, pick.trackingInts, pick.trackingIntsMissed)
             );
             pick.setupArrays = setUp;
@@ -93,20 +93,46 @@ internal static partial class SharedDice {
                 pick.trackingIntsMissed = missed;
             }
         }
+
+        var next = ReadCounts(reader);
+        for (var i = 0; i < next.Length && i < inTurn.Length; i++) {
+            var pick = inTurn[i];
+            if (pick.State != but && pick.nextItemIndex != next[i]) {
+                Log(pick, $"number {next[i]} of its row next", $"number {pick.nextItemIndex}");
+                pick.nextItemIndex = next[i];
+            }
+        }
+
+        return;
+
+        void Log(FsmStateAction pick, string there, string here) {
+            // A machine of the room that dances to a beat is no creature, and has no place of one (see
+            // CoopSave.BeatMachines): asked for one, the log threw, and the step was lost (12-01, the dancers)
+            var place = Entity.OwnCreatures.RollsUnderPlace(fsm.GameObject)
+                ? Entity.OwnCreatures.PlaceOf(fsm.GameObject)
+                : ScenePath.Get(fsm.GameObject.transform);
+            Logger.Info(
+                $"[Own creatures] '{place}' picks at '{pick.State.Name}' of '{fsm.Name}' from the past picks " +
+                $"{whose}, {there}, rather than its own, {here}"
+            );
+        }
     }
 
     /// <summary>
-    /// The picks at random by their past picks of a state machine (see <see cref="PastPickers"/>), none for one that
-    /// has not started: it picked nothing yet, and one made from a template holds a stand-in of its own until then,
-    /// whose states have no actions to ask for (see AddRollers).
+    /// The picks of a state machine that go by their past picks (see <see cref="PastPickers"/>), none for one that has
+    /// not started: it picked nothing yet, and one made from a template holds a stand-in of its own until then, whose
+    /// states have no actions to ask for (see AddRollers).
     /// </summary>
-    private static SendRandomEventV4[] PastPickersOf(HutongGames.PlayMaker.Fsm fsm) {
+    private static (SendRandomEventV4[] AtRandom, ArrayGetNext[] InTurn) PastPickersOf(
+        HutongGames.PlayMaker.Fsm fsm
+    ) {
         if (!fsm.Started) {
-            return [];
+            return ([], []);
         }
 
         if (!PastPickers.TryGetValue(fsm, out var picks)) {
-            picks = fsm.States.SelectMany(state => state.Actions).OfType<SendRandomEventV4>().ToArray();
+            var actions = fsm.States.SelectMany(state => state.Actions).ToList();
+            picks = (actions.OfType<SendRandomEventV4>().ToArray(), actions.OfType<ArrayGetNext>().ToArray());
             PastPickers[fsm] = picks;
         }
 

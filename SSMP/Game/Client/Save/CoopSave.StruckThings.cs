@@ -317,8 +317,13 @@ internal partial class CoopSave {
         for (var i = 0; i < StruckKinds.Length; i++) {
             var kind = StruckKinds[i];
             foreach (var thing in scripts.Where(kind.Type.IsInstanceOfType)) {
+                // One that was never on, as a rock that the third act takes away, cannot be asked how it stands
+                if (!thing.didAwake) {
+                    continue;
+                }
+
                 var taken = kind.Taken(thing);
-                if (!thing.didAwake || !taken.Any(number => number > 0) ||
+                if (!taken.Any(number => number > 0) ||
                     taken[0] == 0 && !thing.isActiveAndEnabled || !CoopHits.IsOneForAll(thing)) {
                     continue;
                 }

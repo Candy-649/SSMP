@@ -92,6 +92,7 @@ internal enum ClientUpdatePacketId {
 
     /// <summary>
     /// Notify that a player rested at a bench or died, which respawns semi-persistent objects such as enemies.
+    /// Unused: nothing sends it; it keeps the head of a packet as it is.
     /// </summary>
     SemiPersistentReset = 19,
 
