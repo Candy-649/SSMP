@@ -436,7 +436,8 @@ internal class HiddenFigure : MonoBehaviour {
 
 /// <summary>
 /// Keeps the name over the head of a player out of sight while the room hides them, or plays the local player a film
-/// (see <see cref="HeroHidden.HidesNameOf"/>, <see cref="HeroHidden.RoomHidesLocalHero"/>), on the name.
+/// (see <see cref="HeroHidden.HidesNameOf"/>, <see cref="HeroHidden.RoomHidesLocalHero"/>), or the local player takes
+/// pictures (<see cref="Ui.PhotoMode"/>), on the name.
 /// </summary>
 internal class NameWhileHidden : MonoBehaviour {
     /// <summary>
@@ -456,7 +457,7 @@ internal class NameWhileHidden : MonoBehaviour {
     }
 
     private void LateUpdate() {
-        var hides = HeroHidden.RoomHidesLocalHero ||
+        var hides = Ui.PhotoMode.IsOn || HeroHidden.RoomHidesLocalHero ||
                     _character != null && HeroHidden.HidesNameOf(_character.gameObject);
         if (hides == _hides) {
             return;

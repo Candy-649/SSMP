@@ -16,7 +16,7 @@ internal class QuitCommand : IClientCommand, ICommandWithDescription {
     /// <summary>
     /// The message for a player who has no save loaded.
     /// </summary>
-    private static string NotInAGameMessage => Lang.Pick(
+    internal static string NotInAGameMessage => Lang.Pick(
         "You are not in a save.",
         "你现在不在存档里。"
     );

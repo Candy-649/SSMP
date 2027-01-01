@@ -422,8 +422,12 @@ internal class EnemyHealthBars(ModSettings modSettings) {
 
         var camera = GameCameras.SilentInstance?.mainCamera;
         var isShown = camera != null && modSettings.ShowEnemyHealthBars && IsPlaying();
-        if (_canvas.enabled != isShown) {
-            _canvas.enabled = isShown;
+
+        // The bars go on being kept while they are out of sight for a picture, as each knows the full health of its
+        // creature from before the first hit on it
+        var isDrawn = isShown && !PhotoMode.IsOn;
+        if (_canvas.enabled != isDrawn) {
+            _canvas.enabled = isDrawn;
         }
 
         if (!isShown) {

@@ -25,7 +25,8 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 ///   the racers of the others go as that one does (see <see cref="OnRacerGoes"/>). Each used to go by its own player,
 ///   so that one who was behind had a slower one, and could have beaten it behind one who had lost (the user, 12-31).
 /// - All of them win as soon as any of them beats the racer. One who crossed a line in the wrong order is held where
-///   the game would tell them that they lost, until the others are done.
+///   the game would tell them that they lost, until the others are done, and sees the racer run on as it does for
+///   those.
 /// Who did not start with the others, as they came to the line too late, runs by themselves to the end, whatever comes
 /// of the others (the user, 12-31).
 /// </summary>
@@ -138,6 +139,11 @@ internal partial class CoopSave {
     private const string RaceHeroEndEvent = "HERO END";
 
     /// <summary>
+    /// The event the racer is sent when it finished its laps itself.
+    /// </summary>
+    private const string RaceRunnerEndEvent = "RUNNER END";
+
+    /// <summary>
     /// The event the racer is sent when the hero crossed a line in the wrong order.
     /// </summary>
     private const string RaceDisqualifiedEvent = "DISQUALIFIED";
@@ -190,6 +196,16 @@ internal partial class CoopSave {
                 }
 
                 orig(self);
+            })
+        );
+        _hooks.Add(
+            typeof(SprintRaceLapMarker).GetMethod("OnTriggerEntered", InstanceFlags),
+            new Action<Action<SprintRaceLapMarker, Collider2D, GameObject>, SprintRaceLapMarker, Collider2D,
+                GameObject>((orig, self, body, sender) => {
+                // For a player who is out the lines are there for the racer alone (see HoldRaceLoss)
+                if (_race?.Hold is not { IsStart: false } || body.GetComponent<HeroController>() == null) {
+                    orig(self, body, sender);
+                }
             })
         );
     }
@@ -342,11 +358,9 @@ internal partial class CoopSave {
         var state = fsm.ActiveStateName;
         var name = fsmEvent.Name;
         if (race.Hold is { } held && held.State == state) {
-            // The wait at the start line sends its event and then finishes, which sends it again. A player who lost
-            // keeps control while they wait, so they can still cross a line in the wrong order too.
-            return held.IsStart
-                ? name == RaceFinishedEvent
-                : name is RaceHeroEndEvent or RaceDisqualifiedEvent;
+            // The wait at the start line sends its event and then finishes, which sends it again. For a player who is
+            // out the racer runs on, and the race is not over for the others as it gets to the end here first.
+            return name == (held.IsStart ? RaceFinishedEvent : RaceRunnerEndEvent);
         }
 
         if (state == RaceStartLineState && name == RaceFinishedEvent && !race.Started) {
@@ -391,16 +405,24 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The members who run this race with the local player and may still win it: in the room, and not out.
+    /// The members who started this race with the local player and are in the room, out or not.
+    /// </summary>
+    private List<ClientPlayerData> GetMembersOfRace(RaceTry race) {
+        return GetCheckedMembers().FindAll(member => race.Together.ContainsKey(member.Id) && member.IsInLocalScene);
+    }
+
+    /// <summary>
+    /// Those of them who may still win it.
     /// </summary>
     private List<ClientPlayerData> GetMembersStillRacing(RaceTry race) {
-        return GetCheckedMembers().FindAll(
-            member => race.Together.ContainsKey(member.Id) && member.IsInLocalScene && !race.Out.Contains(member.Id)
-        );
+        return GetMembersOfRace(race).FindAll(member => !race.Out.Contains(member.Id));
     }
 
     /// <summary>
     /// Keeps the racer from telling the local player that they lost while another member may still win for everyone.
+    /// The track goes on counting the laps of the racer meanwhile: the game has it count none from a line crossed in
+    /// the wrong order on, as the race is over for it, and the racer then stopped at the start as it ended the lap
+    /// that it was in, while it ran on for the one who was still racing (the log of a member of 01-01, 23:23:50).
     /// </summary>
     /// <returns>Whether the loss waits.</returns>
     private bool HoldRaceLoss(RaceTry race, string state, string eventName) {
@@ -412,6 +434,7 @@ internal partial class CoopSave {
         }
 
         race.Hold = new RaceHold(state, eventName, false);
+        race.Track.IsTracking = true;
         return true;
     }
 
@@ -577,11 +600,9 @@ internal partial class CoopSave {
 
         race.Won = true;
         SendRaceResult(race, RaceWon);
-        var racing = GetCheckedMembers().FindAll(
-            member => race.Together.ContainsKey(member.Id) && member.IsInLocalScene
-        );
-        if (racing.Count > 0) {
-            var names = JoinNames(racing.Select(member => member.Username));
+        var with = GetMembersOfRace(race);
+        if (with.Count > 0) {
+            var names = JoinNames(with.Select(member => member.Username));
             Chat(Lang.Pick($"You won, and so did {names}!", $"你赢了，{names} 也算赢！"));
         }
     }
@@ -642,8 +663,8 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The members who race the local player's racer along with them now, on the same track: in the room, not out, and
-    /// with a body here.
+    /// The members who may still beat the racer of the local player, on the same track: in the room, not out, and with
+    /// a body here.
     /// </summary>
     private List<ClientPlayerData> GetMembersOnTrack(RaceTry race) {
         return GetMembersStillRacing(race).FindAll(
@@ -652,10 +673,11 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Whether this game runs the racer for the members who race it along with the local player.
+    /// Whether this game runs the racer: that of the first of those who may still beat it, in the order of their save
+    /// keys.
     /// </summary>
     private static bool RunsRacer(RaceTry race, List<ClientPlayerData> others) {
-        return others.TrueForAll(other => race.Together[other.Id].Order > race.OwnOrder);
+        return race.Hold == null && others.TrueForAll(other => race.Together[other.Id].Order > race.OwnOrder);
     }
 
     /// <summary>
@@ -666,11 +688,12 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Tells the members who race along how many laps the local player has as they finish one, and, in the game that
-    /// runs the racer, how it goes, a few times a second and as it dashes forward, stops or goes on.
+    /// Tells the members of the race how many laps the local player has as they finish one, and, in the game that runs
+    /// the racer, how it goes, a few times a second and as it dashes forward, stops or goes on: also those who are out,
+    /// who see it run on.
     /// </summary>
     private void TellRace(RaceTry race) {
-        if (!race.Started || GetMembersOnTrack(race) is not { Count: > 0 } others) {
+        if (!race.Started || GetMembersOfRace(race).Count == 0) {
             return;
         }
 
@@ -680,7 +703,7 @@ internal partial class CoopSave {
         }
 
         var stands = race.Racer.isInCustomAnim;
-        if (!race.Racer.isFollowingPath || !RunsRacer(race, others) ||
+        if (!race.Racer.isFollowingPath || !RunsRacer(race, GetMembersOnTrack(race)) ||
             Time.unscaledTime < race.TellRacerAt && stands == race.StandsTold && race.Dashes == race.DashesTold) {
             return;
         }

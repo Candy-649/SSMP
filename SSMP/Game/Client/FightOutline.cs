@@ -187,7 +187,7 @@ internal class FightOutline {
         }
 
         _outline.SetColour(colour);
-        _outline.SetLit(fightOn && IsAnotherPlayerOnScreen());
+        _outline.SetLit(fightOn && !PhotoMode.IsOn && IsAnotherPlayerOnScreen());
     }
 
     /// <summary>
