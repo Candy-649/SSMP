@@ -1,6 +1,8 @@
 name: Build
 
-on: [push, pull_request]
+# Nothing at a push: publish.yml builds what is released, and the two builds of every push, whose results nobody used,
+# were what GitHub switched all workflows of this repository off for, publish.yml among them (01-01)
+on: pull_request
 
 jobs:
   build:
