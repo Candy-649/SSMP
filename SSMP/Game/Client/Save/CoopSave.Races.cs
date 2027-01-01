@@ -24,9 +24,9 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 ///   the member who comes first in the order of their save keys runs it, and says where it is a few times a second, and
 ///   the racers of the others go as that one does (see <see cref="OnRacerGoes"/>). Each used to go by its own player,
 ///   so that one who was behind had a slower one, and could have beaten it behind one who had lost (the user, 12-31).
-/// - All of them win as soon as any of them beats the racer. One who crossed a line in the wrong order is held where
-///   the game would tell them that they lost, until the others are done, and sees the racer run on as it does for
-///   those.
+/// - All of them win as soon as any of them beats the racer. Without that the race goes on for as long as any of them
+///   runs, and ends for all of them at once as the last of them came second to the racer or is out (the user, 01-02).
+///   Who is done before is held where the game would tell them that they lost, and sees the racer as the others do.
 /// Who did not start with the others, as they came to the line too late, runs by themselves to the end, whatever comes
 /// of the others (the user, 12-31).
 /// </summary>
@@ -72,7 +72,7 @@ internal partial class CoopSave {
     private const ushort RaceWon = 1;
 
     /// <summary>
-    /// The sender did not beat the racer: it finished before them, or they were disqualified or gave up.
+    /// The sender is done without a win: they came second to the racer, crossed a line in the wrong order or gave up.
     /// </summary>
     private const ushort RaceOut = 2;
 
@@ -137,11 +137,6 @@ internal partial class CoopSave {
     /// The event the racer is sent when the hero finished their laps.
     /// </summary>
     private const string RaceHeroEndEvent = "HERO END";
-
-    /// <summary>
-    /// The event the racer is sent when it finished its laps itself.
-    /// </summary>
-    private const string RaceRunnerEndEvent = "RUNNER END";
 
     /// <summary>
     /// The event the racer is sent when the hero crossed a line in the wrong order.
@@ -287,8 +282,15 @@ internal partial class CoopSave {
         if (_race is { } race) {
             switch (toState.Name) {
                 case RaceRunnerEndState:
-                    // The racer was first, whenever the hero gets there
-                    SendRaceResult(race, RaceOut);
+                    // The racer is through, and who still runs runs on. One who is out goes on waiting
+                    if (race.Hold is { } waits) {
+                        waits.State = toState.Name;
+                    }
+
+                    if (GetMembersOfRace(race).Count > 0) {
+                        Chat(Lang.Pick("The racer got there first.", "对手先到终点了。"));
+                    }
+
                     break;
                 case RaceHeroWinState:
                     OnLocalRaceWon(race);
@@ -358,9 +360,9 @@ internal partial class CoopSave {
         var state = fsm.ActiveStateName;
         var name = fsmEvent.Name;
         if (race.Hold is { } held && held.State == state) {
-            // The wait at the start line sends its event and then finishes, which sends it again. For a player who is
-            // out the racer runs on, and the race is not over for the others as it gets to the end here first.
-            return name == (held.IsStart ? RaceFinishedEvent : RaceRunnerEndEvent);
+            // The wait at the start line sends its event and then finishes, which sends it again. In a lost race the
+            // racer alone sends any more, as it gets to the end.
+            return held.IsStart && name == RaceFinishedEvent;
         }
 
         if (state == RaceStartLineState && name == RaceFinishedEvent && !race.Started) {
@@ -412,17 +414,17 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Those of them who may still win it.
+    /// Those of them who still run.
     /// </summary>
     private List<ClientPlayerData> GetMembersStillRacing(RaceTry race) {
         return GetMembersOfRace(race).FindAll(member => !race.Out.Contains(member.Id));
     }
 
     /// <summary>
-    /// Keeps the racer from telling the local player that they lost while another member may still win for everyone.
-    /// The track goes on counting the laps of the racer meanwhile: the game has it count none from a line crossed in
-    /// the wrong order on, as the race is over for it, and the racer then stopped at the start as it ended the lap
-    /// that it was in, while it ran on for the one who was still racing (the log of a member of 01-01, 23:23:50).
+    /// Keeps the racer from telling the local player that they lost while another member still runs. The track goes on
+    /// counting the laps of the racer meanwhile: the game has it count none from a line crossed in the wrong order on,
+    /// as the race is over for it, and the racer then stopped at the start as it ended the lap that it was in, while it
+    /// ran on for the one who was still racing (the log of a member of 01-01, 23:23:50).
     /// </summary>
     /// <returns>Whether the loss waits.</returns>
     private bool HoldRaceLoss(RaceTry race, string state, string eventName) {
@@ -440,7 +442,8 @@ internal partial class CoopSave {
 
     /// <summary>
     /// Lets a race go on once the members decided it: at the start line, when they got there or stopped coming, and
-    /// after a loss, when one of them won for everyone or all of them are out too. Tells the members how it goes here.
+    /// after a loss, when one of them won for everyone or none of them runs any more. Tells the members how it goes
+    /// here.
     /// </summary>
     private void UpdateRaces() {
         if (_raceFsm is not { } fsm) {
@@ -525,8 +528,8 @@ internal partial class CoopSave {
         Lang.Pick($"You race without {names}.", $"{names} 没和你一起跑，各跑各的。");
 
     /// <summary>
-    /// Has the game tell the local player that they lost once no member who runs with them may win any more, or gives
-    /// them the win of one who did.
+    /// Has the game tell the local player that they lost once no member who started with them runs any more, or gives
+    /// them the win of one who won.
     /// </summary>
     private void LeaveRaceLoss(RaceTry race, RaceHold held) {
         if (race.WonBy.Count > 0) {
@@ -539,7 +542,9 @@ internal partial class CoopSave {
             ReleaseRaceHold(race, held.WhyTold ? Lang.Pick("This race is lost.", "这一轮输了。") : null);
         } else if (held.IsToSayWhy()) {
             var names = JoinNames(racing.Select(member => member.Username));
-            Chat(Lang.Pick($"You are out. It's up to {names} now!", $"你出局了，就看 {names} 的了！"));
+            Chat(held.State == RaceRunnerEndState
+                ? Lang.Pick($"Waiting for {names} to finish.", $"等 {names} 跑完。")
+                : Lang.Pick($"You are out. It's up to {names} now!", $"你出局了，就看 {names} 的了！"));
         }
     }
 
@@ -768,7 +773,7 @@ internal partial class CoopSave {
                     break;
                 case RaceOut:
                     race.Out.Add(player.Id);
-                    Logger.Info($"[Race] {player.Username} can't win any more");
+                    Logger.Info($"[Race] {player.Username} is done without a win");
                     break;
                 case RaceLap:
                     race.Laps[player.Id] = update.Part;
@@ -901,7 +906,7 @@ internal partial class CoopSave {
         public HashSet<ushort> WonBy { get; } = [];
 
         /// <summary>
-        /// Those of them who can't win any more.
+        /// Those of them who are done without a win.
         /// </summary>
         public HashSet<ushort> Out { get; } = [];
 
@@ -964,11 +969,12 @@ internal partial class CoopSave {
     /// <summary>
     /// An event of the racer that waits for the members.
     /// </summary>
-    /// <param name="state">The state the racer waits in. Leaving it for any other reason ends the wait.</param>
+    /// <param name="state">The state the racer waits in. Leaving it ends the wait, except as the racer gets to the end
+    /// while a player who is out waits.</param>
     /// <param name="eventName">The event that is sent on once the wait is over.</param>
     /// <param name="isStart">Whether it is the start line rather than a lost race.</param>
     private sealed class RaceHold(string state, string eventName, bool isStart) {
-        public string State { get; } = state;
+        public string State { get; set; } = state;
 
         public string EventName { get; } = eventName;
 
