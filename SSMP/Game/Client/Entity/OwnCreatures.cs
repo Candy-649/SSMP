@@ -1461,6 +1461,14 @@ internal static class OwnCreatures {
     }
 
     /// <summary>
+    /// Whether a state machine of a creature that every game runs by itself is in the end of it that each game plays by
+    /// itself on its own player (see <see cref="BeginsEachGamePart"/>).
+    /// </summary>
+    public static bool IsInEachGamePart(PlayMakerFSM machine) {
+        return EachGameFrom.ContainsKey(machine) && EachGame.Contains(machine);
+    }
+
+    /// <summary>
     /// Whether a state of a state machine of a creature that every game runs by itself is one where each player has a
     /// try of their own (see <see cref="Tries"/>), with the event of a success out of it.
     /// </summary>

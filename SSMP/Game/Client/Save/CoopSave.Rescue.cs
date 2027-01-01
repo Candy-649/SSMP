@@ -328,8 +328,8 @@ internal partial class CoopSave {
         public Vector2? StandAt { get; set; }
 
         /// <summary>
-        /// What the player is told as they stand up when the end of a fight or the start of a lava stood them up, or
-        /// null when the hits of members did: nobody pulled them up then.
+        /// What the player is told as they stand up when the start of a lava or something that takes everyone along
+        /// stood them up, or null when the hits of members or the end of a fight did, which they see (the user, 01-01).
         /// </summary>
         public string? StandUpNote { get; set; }
 
@@ -1879,7 +1879,6 @@ internal partial class CoopSave {
     private void StandUpAsTheFightEnds(string what) {
         if (_rescue is { Outcome: RescueOutcome.Waiting } rescue) {
             Logger.Info($"{what} while the local player lay waiting to be pulled up, so they get up");
-            rescue.StandUpNote = FightOverNote;
             rescue.Outcome = RescueOutcome.Rescued;
         }
     }
@@ -1931,13 +1930,6 @@ internal partial class CoopSave {
         rescue.StandUpNote = note;
         rescue.Outcome = RescueOutcome.Rescued;
     }
-
-    /// <summary>
-    /// What a player who lay waiting is told as the end of a fight stands them up.
-    /// </summary>
-    private static string FightOverNote => Lang.Pick(
-        "The fight is over. You are back on your feet.", "战斗结束了，你站起来了。"
-    );
 
     /// <summary>
     /// Stops waiting to be pulled back up, so the player is no longer down, and tells the members so that the cocoon
@@ -2595,7 +2587,7 @@ internal partial class CoopSave {
 
             _lastStoodBackUpTime = Time.unscaledTime;
 
-            // A player whom teammates pulled up sees it
+            // A player whom teammates or the end of a fight pulled up sees it
             if (rescue.StandUpNote is { } note) {
                 Chat(note);
             }
@@ -2662,7 +2654,10 @@ internal partial class CoopSave {
     /// Where the local player lying here stands up, and their cocoon lies: where they lie, when that is on the ground
     /// out of water; otherwise in the water there or below them that does them no harm, or where they last stood on
     /// ground in this room that is still there, whichever is nearer; and otherwise at the place the game keeps for
-    /// putting a player back.
+    /// putting a player back. That place is also the one where the floor that they stood on last is gone and it is
+    /// nearer than any ground before that: the floor breaks in the middle of the fight with the flower queen, and the
+    /// cocoon of one who went down there in the air lay on the ledge above that they had come in from, 28 away, where
+    /// nobody in the fight could get to it (the user, 01-01).
     ///
     /// No cocoon is left where a player would fall a long way from (the user, 11-05). Stood up in the air, a player
     /// fell the moment they could move: pulled up where a creature had held them, one fell into the mist of a maze and
@@ -2679,7 +2674,12 @@ internal partial class CoopSave {
             return (lying, "where they went down", false);
         }
 
-        var ground = LastGroundStillThere(hero);
+        var ground = LastGroundStillThere(hero, out var isLatest);
+        var safe = PlayerData.instance.hazardRespawnLocation;
+        if (ground is { } before && !isLatest && Vector2.Distance(lying, safe) < Vector2.Distance(lying, before)) {
+            ground = null;
+        }
+
         if (HarmlessWaterBelow(hero) is { } water &&
             (ground is not { } near || Vector2.Distance(lying, water) <= Vector2.Distance(lying, near))) {
             return (water, "in the water there, which does no harm", false);
@@ -2687,17 +2687,17 @@ internal partial class CoopSave {
 
         return ground is { } stood
             ? (stood, "where they last stood on ground that is still there", false)
-            : (
-                PlayerData.instance.hazardRespawnLocation,
-                "the game's safe place, with no ground stood on in this room that is still there", true
-            );
+            : (safe, "the game's safe place, with no ground stood on in this room still there that is nearer", true);
     }
 
     /// <summary>
     /// Where the local player last stood on ground of this room that is still there (see
     /// <see cref="GroundsStoodOn"/>), or null for none.
     /// </summary>
-    private static Vector3? LastGroundStillThere(HeroController hero) {
+    /// <param name="hero">The hero controller.</param>
+    /// <param name="isLatest">Whether that is the ground that they stood on last.</param>
+    private static Vector3? LastGroundStillThere(HeroController hero, out bool isLatest) {
+        isLatest = false;
         if (_groundsScene != hero.gm.GetSceneNameString()) {
             return null;
         }
@@ -2710,6 +2710,7 @@ internal partial class CoopSave {
 
             // Ground that gave way since, or a lift that moved on, holds nobody up there any more
             if (GetGroundRightBelow(hero, place) != null) {
+                isLatest = i == GroundsStoodOn.Count - 1;
                 return place;
             }
         }

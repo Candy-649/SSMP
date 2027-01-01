@@ -387,6 +387,13 @@ internal partial class BossRoomCoop {
             return false;
         }
 
+        // Nor is anything in the end of a boss that each game plays on its own player: the last words of the king of
+        // the coral tower, who says them himself where others leave a corpse that does, were taken for the talk before
+        // a fight, and both players waited for each other after them for good (the user, 01-01)
+        if (fsm.FsmComponent is { } machine && Entity.OwnCreatures.IsInEachGamePart(machine)) {
+            return false;
+        }
+
         // An event that is kept since the talk that it came of goes on waiting for the talk, whoever sends it again.
         // The end of dialogue and the steps of the room itself happen for one player at a time, while events from
         // elsewhere, like a lever, start the fight for every player at once. Events from the dialogue of another object

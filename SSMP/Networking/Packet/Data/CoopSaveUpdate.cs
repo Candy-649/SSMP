@@ -624,8 +624,9 @@ internal enum CoopSaveUpdateKind : byte {
     /// The sender keeps a toll bench up, one that flips back into its toll machine a few seconds after the last one
     /// left it, by paying for it or by sitting on it, or no longer does. <see cref="CoopSaveUpdate.PartCount"/> is 1
     /// while they keep it up and 0 once they don't, <see cref="CoopSaveUpdate.Scene"/> and
-    /// <see cref="CoopSaveUpdate.ObjectPath"/> name it, and <see cref="CoopSaveUpdate.Sequence"/> grows with every such
-    /// update of the sender.
+    /// <see cref="CoopSaveUpdate.ObjectPath"/> name it, <see cref="CoopSaveUpdate.Key"/> is the random key of their
+    /// payment, by which one of two who paid at the same moment gets theirs back, or 0 for none or one given back
+    /// already, and <see cref="CoopSaveUpdate.Sequence"/> grows with every such update of the sender.
     /// </summary>
     TollBench,
 

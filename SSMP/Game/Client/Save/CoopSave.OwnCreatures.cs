@@ -1437,21 +1437,8 @@ internal partial class CoopSave {
         var touchKey = OwnCreatures.RunsHere(self.GameObject) ? TouchKeyOf(self, toState) : 0UL;
 
         // A step of its death, which every game's creature takes as it dies there: it goes at once, whatever killed it
-        // (see OnOwnCreatureDie). A blow of another player that comes as its death plays here already, like the one by
-        // which it died in their game too, before that game had the word of this one's death, does not begin it anew
-        // (both logs of 11-29, 21:09:37.799 and 20:05:49.339)
+        // (see OnOwnCreatureDie)
         var dies = IsStepOfDeath(self, creature);
-        if (dies && HandedInDeath(self) && CoopHits.ReplayFoundNoHealth &&
-            Array.IndexOf(self.GlobalTransitions, self.LastTransition) >= 0) {
-            MachineSwitchToStateField?.SetValue(self, null);
-            Logger.Info(
-                $"[Own creatures] '{OwnCreatures.PlaceOf(creature)}' dies in '{self.ActiveStateName}' of " +
-                $"'{self.Name}' here already, and blow {Blow.Now!.Number} of the player " +
-                $"{Blow.Now.Player} does not take it to '{toState.Name}' again"
-            );
-            return;
-        }
-
         var setOffHere = !dies && !dances && !byBeat && !LeadsMove(self) &&
                          !CatchesLocalPlayer(self, toState, creature) &&
                          (ToldFromOutside(self, toState, creature) &&
@@ -2352,10 +2339,6 @@ internal partial class CoopSave {
             self.NonFatalHit(ignoreEvasion);
             return;
         }
-
-        // One whose state machines play its death already, which the game never marks dead, takes a blow of another
-        // player that comes late as the game has it, but drops what it drops only once (review of 99a44067)
-        disallowDropFlying |= CoopHits.ReplayFoundNoHealth && OwnCreatures.IsMarkedDead(self.gameObject);
 
         var steps = tells && !othersToTell ? new List<(CoopSaveUpdate Word, bool Handed)>() : null;
         var starts = own && _dying.TryAdd(self, steps);

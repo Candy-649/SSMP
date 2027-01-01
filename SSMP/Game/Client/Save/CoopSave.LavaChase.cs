@@ -1772,7 +1772,7 @@ internal partial class CoopSave {
     /// </summary>
     /// <param name="scene">The room of the arena.</param>
     public void OnArenaWon(string scene) {
-        StandUpCocoonsIn(scene, $"The fight in '{scene}', whose win starts the lava there, was won", FightOverNote);
+        StandUpCocoonsIn(scene, $"The fight in '{scene}', whose win starts the lava there, was won", null);
     }
 
     /// <summary>
@@ -1802,8 +1802,8 @@ internal partial class CoopSave {
     /// </summary>
     /// <param name="scene">The room.</param>
     /// <param name="what">What happened there, for the log.</param>
-    /// <param name="note">What the local player is told as they stand up.</param>
-    private void StandUpCocoonsIn(string scene, string what, string note) {
+    /// <param name="note">What the local player is told as they stand up, or null for nothing.</param>
+    private void StandUpCocoonsIn(string scene, string what, string? note) {
         if (!HasLavaChase(scene)) {
             return;
         }

@@ -277,12 +277,6 @@ internal partial class CoopHits {
     public static Func<CoopHitUpdate, bool, bool>? TakesFromLine { get; private set; }
 
     /// <summary>
-    /// Whether the blow of another player that is played here now found its creature with no health left, as its state
-    /// machines play its death here already, which the blow does not begin anew (see CoopSave.OnOwnCreatureStep).
-    /// </summary>
-    public static bool ReplayFoundNoHealth { get; private set; }
-
-    /// <summary>
     /// Whether a copy of an attack of another player is hitting something here, which pays this game's player nothing.
     /// </summary>
     private bool _isMakingRemoteHit;
@@ -775,6 +769,16 @@ internal partial class CoopHits {
             return true;
         }
 
+        // One that died here already takes no blow of another player any more, whichever way it goes: what comes late,
+        // as each player strikes it dead in their own game, is let go of but for the count of what it lost. Taken, it
+        // sent one whose state machines play its death through that death once more, and where the death has the
+        // player's character, took that again in the middle of it (the user, 01-01)
+        if (component is HealthManager dead && DiedHere(dead)) {
+            OwnLosses.TakeOff(dead, update.Took, update.Sets);
+            NotReplayed(update, "hit", "it died here already");
+            return true;
+        }
+
         if (!IsRoomObject(component)) {
             NotReplayed(update, "hit", "the object is not a part of the room here");
             return true;
@@ -833,7 +837,7 @@ internal partial class CoopHits {
                 : update.ExtraDamage
                     ? () => TakeAsExtraDamage(creature, hit, update.Tag)
                     : update.Immune
-                        ? () => TakeAsImmune(creature)
+                        ? TakeAsImmune
                         : !update.ByNoPlayer && HitCounters.Extracts(creature, hit) &&
                           OwnCreatures.Has(creature.gameObject)
                             ? () => TakeAsExtract(creature, striker, update.PlayerId, update.Strike)
@@ -1636,6 +1640,15 @@ internal partial class CoopHits {
     }
 
     /// <summary>
+    /// Whether a creature died here already and has not come back from it: one that the game marks dead, which takes no
+    /// hit then (HealthManager.Hit), or one whose state machines play its death, which the game never marks dead and
+    /// has die again at each blow (see CoopSave.DieHere).
+    /// </summary>
+    private static bool DiedHere(HealthManager creature) {
+        return creature.isDead || creature.hp <= 0 && OwnCreatures.IsMarkedDead(creature.gameObject);
+    }
+
+    /// <summary>
     /// Has a creature that every game runs by itself take a blow of another player as the wound that it was in their
     /// game, which says that the creature did not block it there (see CoopHitUpdate.Blocked): the game's own wound,
     /// without the check of the creature's guard here, which the scene host's game raises a moment before the others
@@ -1643,14 +1656,9 @@ internal partial class CoopHits {
     /// guard against the nail here, which a state machine that each game runs by itself for its own player raises by
     /// where that player stands, like the guard of the keeper of the roaches against blows from below (see
     /// CoopHitUpdate.Immune): it kept off the blows of the other player standing over it as this game's stood below it.
-    /// It takes off the creature what it took there (see CoopHits.Losses). One that died here already takes none, as the
-    /// game has it (HealthManager.Hit).
+    /// It takes off the creature what it took there (see CoopHits.Losses).
     /// </summary>
     private static IHitResponder.HitResponse TakeAsWound(HealthManager creature, HitInstance hit) {
-        if (creature.isDead) {
-            return IHitResponder.Response.None;
-        }
-
         Blow.Now!.TooLate = !Reaches(creature, hit);
 
         // One that kills nothing took no more there than it could (see TakeBlowsLoss)
@@ -1660,11 +1668,9 @@ internal partial class CoopHits {
             creature.SetImmuneToNailAttacks(false);
         }
 
-        ReplayFoundNoHealth = creature.hp <= 0;
         try {
             creature.TakeDamage(hit);
         } finally {
-            ReplayFoundNoHealth = false;
             if (guarded) {
                 creature.SetImmuneToNailAttacks(true);
             }
@@ -1695,10 +1701,10 @@ internal partial class CoopHits {
     /// Has a creature that every game runs by itself take nothing of a blow of another player that it kept off itself
     /// in their game by its guard against the nail (see CoopHitUpdate.Immune), as the game has a creature take nothing
     /// of a blow that it is guarded against (HealthManager.TakeDamage), whatever its guard here against the nail of
-    /// this game's player is. One that died here already takes none, as the game has it (HealthManager.Hit).
+    /// this game's player is.
     /// </summary>
-    private static IHitResponder.HitResponse TakeAsImmune(HealthManager creature) {
-        return creature.isDead ? IHitResponder.Response.None : IHitResponder.Response.DamageEnemy;
+    private static IHitResponder.HitResponse TakeAsImmune() {
+        return IHitResponder.Response.DamageEnemy;
     }
 
     /// <summary>
@@ -1717,8 +1723,8 @@ internal partial class CoopHits {
     /// Has a creature that every game runs by itself give way to a blow of another player that extracts from it, as it
     /// did in their game, drawn to their character here, which their game plays to its end and tells (see
     /// CoopSave.OwnExtracts). The game's own way with such a blow would draw it to this game's player, and set this
-    /// game's hero to extracting it if it was in the middle of an extraction of its own. One that died here already,
-    /// or a blow of a player whose character is not here, does nothing.
+    /// game's hero to extracting it if it was in the middle of an extraction of its own. A blow of a player whose
+    /// character is not here does nothing.
     /// </summary>
     private static IHitResponder.HitResponse TakeAsExtract(
         HealthManager creature,
@@ -1726,7 +1732,7 @@ internal partial class CoopHits {
         ushort player,
         uint strike
     ) {
-        if (creature.isDead || striker == null) {
+        if (striker == null) {
             return IHitResponder.Response.None;
         }
 
@@ -1737,20 +1743,11 @@ internal partial class CoopHits {
     /// <summary>
     /// Has a creature that every game runs by itself take damage without a hit that the game dealt by itself after a
     /// blow of another player, as it took it in their game (see CoopHits.LagHits), or a tick of what they left on it
-    /// (see CoopHits.OwnTags). One that died here already takes none.
+    /// (see CoopHits.OwnTags).
     /// </summary>
     private static IHitResponder.HitResponse TakeAsExtraDamage(HealthManager creature, HitInstance hit, string tag) {
-        if (creature.isDead) {
-            return IHitResponder.Response.None;
-        }
-
-        ReplayFoundNoHealth = creature.hp <= 0;
-        try {
-            if (tag.Length == 0 || !PlayTick(creature, tag)) {
-                creature.ApplyExtraDamage(hit);
-            }
-        } finally {
-            ReplayFoundNoHealth = false;
+        if (tag.Length == 0 || !PlayTick(creature, tag)) {
+            creature.ApplyExtraDamage(hit);
         }
 
         return IHitResponder.Response.DamageEnemy;
@@ -1763,14 +1760,9 @@ internal partial class CoopHits {
     /// state machines hear of it as they do of a block; what they do at it, like the turn of the knight's bow into the
     /// fight, is the scene host's, and comes to the others with its steps as well. A strike back that the block took
     /// the creature into in the game of the player who struck the scene host's game was told of before, and plays
-    /// already (see CoopSave.OwnStrikeBacks). One that died here already blocks none, as the game has it
-    /// (HealthManager.Hit).
+    /// already (see CoopSave.OwnStrikeBacks).
     /// </summary>
     private static IHitResponder.HitResponse TakeAsBlock(HealthManager creature, HitInstance hit) {
-        if (creature.isDead) {
-            return IHitResponder.Response.None;
-        }
-
         creature.Invincible(hit);
         return IHitResponder.Response.Invincible;
     }

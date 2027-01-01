@@ -96,14 +96,9 @@ internal partial class CoopHits {
                 return;
             }
 
-            // What it took there that took nothing here, as the creature kept it off itself, or is dead here and is
-            // given its health anew later
+            // What it took there that took nothing here, as the creature kept it off itself
             if (Told is { Took: > 0 } && !Taken) {
-                if (Struck.isDead) {
-                    OwnLosses.TakeOff(Struck, Told.Took, Told.Sets);
-                } else {
-                    Struck.ApplyExtraDamage(0);
-                }
+                Struck.ApplyExtraDamage(0);
             }
 
             _loss = _within;

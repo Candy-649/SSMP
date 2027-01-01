@@ -27,6 +27,10 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 ///
 /// A game only ever says what its own player does, never that it keeps a bench up for the partner. Two games that each
 /// kept a bench up for as long as the other one had it up would keep it up for good.
+///
+/// A player whose prompt is open as the partner pays answers it themselves, and their bench flips up once they are done
+/// with it. When both paid, one of them gets the payment back, as at any other mechanism (see
+/// <see cref="OnLocalMechanismUsed"/>; the user, 01-01).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -163,14 +167,33 @@ internal partial class CoopSave {
         bench.HeldFinish = false;
         bench.RestartPending = false;
 
+        // What the local player paid in the prompt that it leaves now, if they did
+        var prompt = _promptInteraction is { } open && open.Target == fsm ? open : null;
+        if (prompt != null) {
+            DropPromptInteraction();
+        }
+
         var to = toState.Name;
         switch (to) {
+            case TollBenchConfirmState:
+                bench.Own = false;
+                DropPromptInteraction();
+                _promptInteraction = new LocalInteraction(fsm);
+                break;
             case TollBenchFlipUpState:
                 // Only a payment of the local player flips it up from the payment; one that flips up for the partner
                 // is theirs to keep up
                 bench.Own = !_flippingPartnerTollBench && fsm.ActiveStateName == TollBenchConfirmState;
                 if (bench.Own) {
                     Logger.Info($"The local player paid for the toll bench '{bench.Path}' in {bench.Scene}");
+                    bench.Paid = prompt;
+                    var first = GetCheckedMembers()
+                        .Where(member => _tollBenchHolders.IsHeldBy(bench.Key, member.Id))
+                        .Select(member => member.Username)
+                        .ToList();
+                    if (prompt != null && first.Count > 0) {
+                        Refund(prompt, Lang.Pick("had already paid for it", "已经付过了"), JoinNames(first));
+                    }
                 }
 
                 break;
@@ -188,6 +211,10 @@ internal partial class CoopSave {
             default:
                 bench.Own = false;
                 break;
+        }
+
+        if (!bench.Own) {
+            bench.Paid = null;
         }
     }
 
@@ -384,6 +411,7 @@ internal partial class CoopSave {
             Scene = bench.Scene,
             ObjectPath = bench.Path,
             PartCount = (ushort) (keptUp ? 1 : 0),
+            Key = keptUp && bench.Paid is { Refunded: false } paid ? paid.Key : 0,
             Sequence = ++_tollBenchSequence
         });
         bench.Sent = keptUp;
@@ -427,6 +455,11 @@ internal partial class CoopSave {
 
         if (_tollBenchHolders.Hold(key, player.Id)) {
             Logger.Info($"{player.Username} keeps the toll bench '{update.ObjectPath}' in {update.Scene} up");
+        }
+
+        // Both paid before either heard of the other
+        if (update.Key != 0 && _tollBenches.Find(bench => bench.Key == key)?.Paid is { } own) {
+            RefundIfBothPaid(own, update.Key, player.Username);
         }
     }
 
@@ -521,6 +554,11 @@ internal partial class CoopSave {
         /// they sit on it, or they got up from it and its wait for them to sit down again hasn't run out.
         /// </summary>
         public bool Own { get; set; }
+
+        /// <summary>
+        /// What the local player paid for it, while they keep it up for having paid, or null.
+        /// </summary>
+        public LocalInteraction? Paid { get; set; }
 
         /// <summary>
         /// Whether the partner was last told that the local player keeps it up.
