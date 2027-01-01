@@ -969,8 +969,12 @@ internal partial class GamePatcher {
 
         // Where a creature that every game runs by itself starts a step that another game took, a look at where the
         // player that it goes after is looks where that game had them, and at the player again once it has looked. So
-        // do the first looks of what it throws in that step
-        if (LooksThere(self) is { } there) {
+        // do the first looks of what it throws in that step, and its own at the creature that it fights, if it fights
+        // the room's creatures
+        var atFought = LooksAtFoughtThere(self);
+        if (atFought is { } fought) {
+            RetargetFsmActionGameObjectFields(self, fought.There, over: fought.Thing);
+        } else if (LooksThere(self) is { } there) {
             RetargetFsmActionGameObjectFields(
                 self, there, ActionRegistry.TargetedWherePlayerActionTypes.Contains(self.GetType().Name)
             );
@@ -995,6 +999,9 @@ internal partial class GamePatcher {
         orig(self);
         if (atDeath != null) {
             Entity.OwnCreatures.LookedAtDeath(self.Fsm.GameObject);
+        }
+
+        if (atDeath != null || atFought != null) {
             GiveBackAims(self);
         }
 
@@ -1023,6 +1030,21 @@ internal partial class GamePatcher {
         return there != null && action is not (SetGameObject or SetGameObjectDelay or GetScale) && LooksOnce(action) &&
                GetFsmActionTarget(looker) != null
             ? there
+            : null;
+    }
+
+    /// <summary>
+    /// What a creature that fights the room's creatures goes after, with the stand-in for it where another game had it
+    /// as it took the step that the creature starts here now (see Entity.OwnCreatures.FoughtThere), for an action of
+    /// that start which looks once at where that is, as <see cref="LooksThere"/> has it for a look at a player.
+    /// </summary>
+    /// <param name="action">The action, which starts now.</param>
+    private static (GameObject Thing, GameObject There)? LooksAtFoughtThere(FsmStateAction action) {
+        return Entity.OwnCreatures.FoughtThere is { } there &&
+               Entity.OwnCreatures.TargetThere?.Creature == action.Fsm?.GameObject &&
+               action is not (SetGameObject or SetGameObjectDelay or GetScale) && LooksOnce(action) &&
+               Save.CoopSave.FoughtThing(action.Fsm!) is { } thing && PointsAt(action, thing)
+            ? (thing, there)
             : null;
     }
 
@@ -1481,10 +1503,12 @@ internal partial class GamePatcher {
     /// <param name="action">The active FSM action to retarget.</param>
     /// <param name="approvedTarget">The approved multiplayer target for the owning enemy.</param>
     /// <param name="onlyWherePlayer">Whether only what points at a player is rewritten.</param>
+    /// <param name="over">The one thing that is rewritten alone where the action points at it, or null.</param>
     private static void RetargetFsmActionGameObjectFields(
         FsmStateAction action,
         GameObject approvedTarget,
-        bool onlyWherePlayer = false
+        bool onlyWherePlayer = false,
+        GameObject? over = null
     ) {
         foreach (var field in GetFsmGameObjectFields(action.GetType())) {
             if (field.GetValue(action) is not FsmGameObject current) {
@@ -1493,7 +1517,7 @@ internal partial class GamePatcher {
 
             var held = HeldAim(action, field, current);
             var aims = CanRetargetFsmGameObjectField(action, field, held) &&
-                       ShouldWriteDirectTarget(action, held, approvedTarget, onlyWherePlayer);
+                       ShouldWriteDirectTarget(action, held, approvedTarget, onlyWherePlayer, over);
             PointAim(action, field, null, current, aims ? approvedTarget : null);
         }
 
@@ -1515,7 +1539,7 @@ internal partial class GamePatcher {
 
             var held = HeldAim(action, field, current);
             var aims = CanRetargetFsmGameObjectField(action, field, held) &&
-                       ShouldWriteDirectTarget(action, held, approvedTarget, onlyWherePlayer);
+                       ShouldWriteDirectTarget(action, held, approvedTarget, onlyWherePlayer, over);
             PointAim(action, field, owner, current, aims ? approvedTarget : null);
         }
     }
@@ -1629,12 +1653,14 @@ internal partial class GamePatcher {
     /// <param name="fsmGameObject">What the action currently points at.</param>
     /// <param name="approvedTarget">The approved multiplayer target.</param>
     /// <param name="onlyWherePlayer">Whether it is written only over a player.</param>
+    /// <param name="over">The one thing that it is written over alone, or null.</param>
     /// <returns><see langword="true"/> when it should be written; otherwise <see langword="false"/>.</returns>
     private static bool ShouldWriteDirectTarget(
         FsmStateAction action,
         FsmGameObject fsmGameObject,
         GameObject approvedTarget,
-        bool onlyWherePlayer
+        bool onlyWherePlayer,
+        GameObject? over
     ) {
         var variableName = fsmGameObject.Name;
 
@@ -1644,6 +1670,9 @@ internal partial class GamePatcher {
         }
 
         var currentTarget = fsmGameObject.Value;
+        if (over != null) {
+            return currentTarget == over;
+        }
 
         if (currentTarget == approvedTarget && string.IsNullOrEmpty(variableName)) {
             return false;

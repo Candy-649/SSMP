@@ -215,7 +215,7 @@ internal class CoopStoryFlags {
     public List<string> Floats { get; set; } = [];
 
     /// <summary>
-    /// The names of the string fields, which don't sync yet.
+    /// The names of the string fields, which name a scene and sync as its number (see CoopSave.StoryScenes).
     /// </summary>
     [JsonProperty("Strings")]
     public List<string> Strings { get; set; } = [];
@@ -227,8 +227,8 @@ internal class CoopStoryFlags {
     public List<string> Enums { get; set; } = [];
 
     /// <summary>
-    /// The names of the boolean fields among <see cref="Bools"/> that record something done for good, like the win of
-    /// an arena, which a check keeps if either save has them.
+    /// The names of the fields among the others that record something done for good, like the win of an arena, which a
+    /// check keeps if either save has them.
     /// </summary>
     [JsonProperty("Records")]
     public List<string> Records { get; set; } = [];

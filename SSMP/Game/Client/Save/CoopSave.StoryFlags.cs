@@ -566,6 +566,7 @@ internal partial class CoopSave {
             AddStoryFields(fields, storyFlags.Bools, type => type == typeof(bool));
             AddStoryFields(fields, storyFlags.Ints, type => type == typeof(int));
             AddStoryFields(fields, storyFlags.Floats, type => type == typeof(float));
+            AddStoryFields(fields, storyFlags.Strings, type => type == typeof(string));
             AddStoryFields(fields, storyFlags.Enums, type => type.IsEnum);
             StoryRecordNames.Clear();
             StoryRecordNames.UnionWith(storyFlags.Records);
@@ -596,13 +597,23 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Reads a story field as a number: 1 or 0 for booleans, and the number of an enum value.
+    /// The scenes of the game, by whose place in this list a story field that names one syncs: 0 for none.
+    /// </summary>
+    private static List<string> StoryScenes => _storyScenes ??=
+        ["", ..SceneTeleportMap.GetTeleportMap().Keys.OrderBy(name => name, StringComparer.Ordinal)];
+
+    /// <inheritdoc cref="StoryScenes"/>
+    private static List<string>? _storyScenes;
+
+    /// <summary>
+    /// Reads a story field as a number: 1 or 0 for booleans, the number of an enum value, and that of a scene.
     /// </summary>
     internal static int ReadStoryValue(FieldInfo field, PlayerData playerData) {
         return field.GetValue(playerData) switch {
             bool flag => flag ? 1 : 0,
             int number => number,
             float number => (int) number,
+            string scene => StoryScenes.IndexOf(scene),
             Enum value => Convert.ToInt32(value),
             _ => 0
         };

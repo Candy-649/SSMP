@@ -1657,7 +1657,8 @@ internal partial class CoopSave {
             return CantShowNoHero;
         }
 
-        if (hero.controlReqlinquished) {
+        // The game only blocks the input of a hero who can move otherwise, like while it shows a wish of theirs
+        if (hero.controlReqlinquished || hero.IsInputBlocked()) {
             return CantShowHeroHeld;
         }
 

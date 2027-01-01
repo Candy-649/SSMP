@@ -1331,6 +1331,16 @@ internal partial class CoopSave {
             return;
         }
 
+        // One whose object was switched off is in no state. The state that it was sent to as it stopped, it goes into
+        // at the next word that reaches it, switched off as it is, which is no step of the creature's: no game waits
+        // with it or tells it. Every thief tells the others as it dies, the dead ones too, and waiting with one of
+        // those threw in the middle of the death that told it: dead in the partner's game, that thief stayed out here
+        // with no health left, and hurt who touched it (the user's log of 01-02, 00:39:28.634)
+        if (self.ActiveState == null) {
+            orig(self, toState);
+            return;
+        }
+
         // A state machine that only shows the creature goes in each game as the game has it, by how the creature flies
         // and where the player that it goes after is here, and as the creature's moves start and stop it here: no game
         // waits for a step of another's, or tells one but to a member who has just come in (see OnlyShows)
@@ -1387,7 +1397,7 @@ internal partial class CoopSave {
         // state machine takes now, out of its state: one that it is set into goes by none, and the last one that it
         // took then is of another state (review of 26d9231)
         var current = self.ActiveState;
-        var taken = current != null && self.LastTransition is { } last && last.ToState == toState.Name &&
+        var taken = self.LastTransition is { } last && last.ToState == toState.Name &&
                     (Array.IndexOf(current.Transitions, last) >= 0 || Array.IndexOf(self.GlobalTransitions, last) >= 0)
             ? last.EventName
             : null;
@@ -1395,7 +1405,7 @@ internal partial class CoopSave {
         var endsRun = waitedFor && way != null && EndsRun(self, way);
         var isHeld = IsHeld(self);
         var byItself = waitedFor && !endsRun && way != null && !isHeld &&
-                       (GoesOnByItself(current!, way) || TouchedByAThing(self, toState));
+                       (GoesOnByItself(current, way) || TouchedByAThing(self, toState));
 
         // A way on that a check of what the creature hears sends as it heard a noise, which no song reached, each game
         // takes by itself: the noise is made at the same place in every game, by the copies that show the moves of the
@@ -1736,8 +1746,9 @@ internal partial class CoopSave {
         }
 
         SharedDice.NameOwn(creature);
-        var target = OwnCreatures.TargetThere is { } told && told.Creature == creature
-            ? told.There
+        var fought = FoughtHere(self);
+        var target = fought != null ? fought
+            : OwnCreatures.TargetThere is { } told && told.Creature == creature ? told.There
             : AimedAtHere(creature);
         var looks = LooksAtPlayersAt(self.ActiveState, toState);
         var body = OwnCreatures.BodyOf(creature);
@@ -1750,7 +1761,7 @@ internal partial class CoopSave {
             toState.Name, SharedDice.RollCounts(creature), body.position, body.localScale.x,
             target != null ? target.transform.position.x - body.position.x : 0f, _ownWays.Contains(self),
             Time.unscaledTime, looks, self.ActiveStateName, alone || steps.Exists(before => before.Alone),
-            Blow.IsLocalPlayers && tells ? blow?.Number ?? 0 : 0
+            Blow.IsLocalPlayers && tells ? blow?.Number ?? 0 : 0, fought != null
         );
         steps.Add(step);
 
@@ -2701,6 +2712,7 @@ internal partial class CoopSave {
             writer.Write(SharedDice.BouncesOf(machine.gameObject));
             WriteSwitches(writer, fsm);
             GamePatcher.WriteWalk(writer, machine.gameObject);
+            WriteFoughtPlace(writer, fsm, step.Place);
         }
 
         return new CoopSaveUpdate {
@@ -4073,15 +4085,18 @@ internal partial class CoopSave {
             // that it takes as it comes may take it on at once through states that do nothing, before the words of
             // those come, the choice of whom its next move goes after among them: the boss with the whirl, which went
             // after the partner here for that moment, whirled off away from the user, and was 16 from where it was in
-            // her game as it caught them (the user's log of 11-29, 21:08:52.617)
+            // her game as it caught them (the user's log of 11-29, 21:08:52.617). One that fights the room's creatures
+            // turns to the one that it fights, if that is still there in both games
+            var foughtThere = FoughtBeside(fsm, update);
+            var side = foughtThere?.x ?? update.Values[OwnBesideValue];
             if (newest && update.PartCount != OwnToldPart && update.Part != ThrownThings.NoPlayer &&
-                took.Side * update.Values[OwnBesideValue] < 0f && MovesAt(fsm, update) &&
+                took.Fights == (foughtThere != null) && took.Side * side < 0f && MovesAt(fsm, update) &&
                 TurnsToThePlayerOnce(fsm.ActiveState)) {
                 TurnTo(creature, fsm.ActiveState, -transform.localScale.x);
                 Logger.Info(
-                    $"[Own creatures] '{place}' turned in '{update.StateName}' of '{fsm.Name}' to the player " +
-                    $"{took.Side:F1} across from it here, who is {update.Values[OwnBesideValue]:F1} across from it in " +
-                    $"{player.Username}'s game, and turns round"
+                    $"[Own creatures] '{place}' turned in '{update.StateName}' of '{fsm.Name}' to whom it goes after " +
+                    $"{took.Side:F1} across from it here, who is {side:F1} across from it in {player.Username}'s " +
+                    "game, and turns round"
                 );
             } else if (update.PartCount != OwnToldPart &&
                        (newest && (took.Looks || TurnsInRound(fsm, update.StateName)) || level) &&
@@ -4305,7 +4320,8 @@ internal partial class CoopSave {
             (update.PartCount is OwnStruckPart or OwnHostStruckPart ? " at a blow there" : "") + ", where it " +
             $"{(putThere ? "was there" : "is here")}, {away:F1} away" +
             (wentOtherwise ? ", as it went on another way here by itself while nothing came of that game" : "") +
-            (KeepsItsPlace(fsm, update) ? ", as its move puts it at a place of its own" : "") + BesideAsTold(update)
+            (KeepsItsPlace(fsm, update) ? ", as its move puts it at a place of its own" : "") +
+            BesideAsTold(fsm, update)
         );
     }
 
@@ -4374,7 +4390,8 @@ internal partial class CoopSave {
     /// takes it to a place of its own, or that puts something where they are, looks where they stood all the same (see
     /// KeepsItsPlace, PlacesByPlayer). At a blow, a catch, a strike back or what something outside it told it, which
     /// plays where it is or where it was put, beside it, so that it falls the way that it fell there. What it sets off
-    /// of the room as it starts the step looks where they stood there (see OwnCreatures.TargetStood).
+    /// of the room as it starts the step looks where they stood there (see OwnCreatures.TargetStood). One that fights
+    /// the room's creatures looks so at the one that it fights, too (see OwnCreatures.FoughtThere).
     /// </summary>
     /// <param name="fsm">The state machine of the creature that starts the step.</param>
     /// <param name="step">The step.</param>
@@ -4384,28 +4401,34 @@ internal partial class CoopSave {
         }
 
         var here = OwnCreatures.BodyOf(fsm.GameObject).position;
+        var there = new Vector3(step.Values[0], step.Values[1], here.z);
         var beside = new Vector3(step.Values[OwnBesideValue], step.Values[OwnBesideValue + 1], 0f);
-        var stood = new Vector3(step.Values[0], step.Values[1], here.z) + beside;
-        var seen = here + beside;
-        if (step.PartCount == 0 && MovesAt(fsm, step)) {
-            seen = KeepsItsPlace(fsm, step) || PlacesByPlayer(fsm.GetState(step.StateName))
-                ? stood
-                : OwnCreatures.OnTheSideTold(here, stood, beside);
-        }
+        var moves = step.PartCount == 0 && MovesAt(fsm, step);
+        var goesByPlace = moves && (KeepsItsPlace(fsm, step) || PlacesByPlayer(fsm.GetState(step.StateName)));
+        OwnCreatures.SeeTargetThere(
+            fsm.GameObject, Seen(beside), there + beside, FoughtBeside(fsm, step) is { } fought ? Seen(fought) : null
+        );
 
-        OwnCreatures.SeeTargetThere(fsm.GameObject, seen, stood);
+        Vector3 Seen(Vector3 from) {
+            return goesByPlace ? there + from
+                : moves ? OwnCreatures.OnTheSideTold(here, there + from, from)
+                : here + from;
+        }
     }
 
     /// <summary>
-    /// Where a step that another game took says that the player that its creature goes after was beside it, for the
-    /// log, or nothing for one that went after no one.
+    /// Where a step that another game took says that the player that its creature goes after was beside it, and the
+    /// creature that it fights, for the log, or nothing for one that went after no one.
     /// </summary>
+    /// <param name="fsm">The state machine of the creature here.</param>
     /// <param name="step">The step.</param>
-    private static string BesideAsTold(CoopSaveUpdate step) {
+    private static string BesideAsTold(Fsm fsm, CoopSaveUpdate step) {
         return step.Part == ThrownThings.NoPlayer
             ? ""
             : $", the player it goes after {step.Values[OwnBesideValue]:F1}, " +
-              $"{step.Values[OwnBesideValue + 1]:F1} from it there";
+              $"{step.Values[OwnBesideValue + 1]:F1} from it there" + (FoughtBeside(fsm, step) is { } fought
+                  ? $", what it fights {fought.x:F1}, {fought.y:F1}"
+                  : "");
     }
 
     /// <summary>
@@ -8896,12 +8919,13 @@ internal partial class CoopSave {
     /// <summary>
     /// A step of a state machine of a creature that every game runs by itself: the state it went to, how many times
     /// its actions had rolled before (see SharedDice.RollCounts), where the creature was, the way it faced, how far
-    /// across from it the player was that it looked at, whether it took it on a way of its own from a blow (see
-    /// TakeOwnStep), when it took it, for one that it keeps (see <see cref="OwnStepsKeptFor"/>), whether the step looks
-    /// at the players (see <see cref="LooksAtPlayersAt"/>), the state that it left, whether it took it by itself as
-    /// nothing came of the game that runs the creature (see CoopSave.OwnAlone), or after such a one that no step of
-    /// that game answered yet, and the number of the blow of this game's player that it took it at, or 0 for none and
-    /// for a step that that game never tells of, whose answer would never come (see <see cref="FirstOwnStepAt"/>).
+    /// across from it the player was that it looked at, or what it fights (see FoughtHere), whether it took it on a way
+    /// of its own from a blow (see TakeOwnStep), when it took it, for one that it keeps (see
+    /// <see cref="OwnStepsKeptFor"/>), whether the step looks at the players (see <see cref="LooksAtPlayersAt"/>), the
+    /// state that it left, whether it took it by itself as nothing came of the game that runs the creature (see
+    /// CoopSave.OwnAlone), or after such a one that no step of that game answered yet, the number of the blow of this
+    /// game's player that it took it at, or 0 for none and for a step that that game never tells of, whose answer would
+    /// never come (see <see cref="FirstOwnStepAt"/>), and whether it was what it fights that it looked at.
     /// </summary>
     private readonly record struct OwnStep(
         string State,
@@ -8914,7 +8938,8 @@ internal partial class CoopSave {
         bool Looks = false,
         string? From = null,
         bool Alone = false,
-        uint Strike = 0
+        uint Strike = 0,
+        bool Fights = false
     );
 
     /// <summary>

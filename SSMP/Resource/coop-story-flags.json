@@ -412,7 +412,9 @@
  "Floats": [
   "Bay_Fort_06_shortcut_progress"
  ],
- "Strings": [],
+ "Strings": [
+  "CrowSummonsAppearedScene"
+ ],
  "Enums": [
   "SethNpcLocation",
   "GreenPrinceLocation",
@@ -458,6 +460,7 @@
   "Bay_Fort_04_completedBattle",
   "bayCrashedAirshipBattleCompleted",
   "Bay_Fort_06_shortcut_progress",
-  "BelltownHouseColour"
+  "BelltownHouseColour",
+  "CrowSummonsAppearedScene"
  ]
 }

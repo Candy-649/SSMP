@@ -1379,6 +1379,14 @@ internal partial class CoopSave {
                     playerData.SetFloat(name, value);
                     changed++;
                 }
+            } else if (field?.FieldType == typeof(string)) {
+                if (ReadStoryValue(field, playerData) != value) {
+                    playerData.SetString(name, StoryScenes[value]);
+                    changed++;
+                    if (name == SummonsSceneName) {
+                        PinSummons(StoryScenes[value]);
+                    }
+                }
             } else if (field != null && field.FieldType.IsEnum && Convert.ToInt32(field.GetValue(playerData)) != value) {
                 field.SetValue(playerData, Enum.ToObject(field.FieldType, value));
                 changed++;

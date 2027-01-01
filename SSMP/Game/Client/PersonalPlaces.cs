@@ -101,6 +101,11 @@ internal static class PersonalPlaces {
         "Bone Goomba Bounce Fly",
         "Peaks Drifter",
 
+        // The flies of the white palace in the red memory, which a player strikes from above to get over the spikes.
+        // One that was struck can't be struck again for 1.5 s, which whoever came second over the spikes had to wait
+        // for in the air (the user, 01-02)
+        "White Palace Fly Red Memory",
+
         // The crystal creatures of the peaks, which burst into spikes as a player comes near or strikes them and grow
         // back a few seconds later (the user, 10-25). The partner's bursting theirs shows nothing here
         "Crystal Drifter",
@@ -136,7 +141,7 @@ internal static class PersonalPlaces {
     /// shared like any creature. The flies of the lava race, where lava rises behind the players, are each player's own
     /// there alone: the same flies in another room, where they come back on their own 2.5 s after they die and have no
     /// lava behind them, are shared, like all the other small flies but the 4-health flies of the snowy peaks (the
-    /// user, 10-25).
+    /// user, 10-25) and those of the red memory.
     /// </summary>
     private static readonly Dictionary<string, string> ThingRooms = new() {
         ["Bone Goomba Bounce Fly"] = "Abyss_09",

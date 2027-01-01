@@ -65,11 +65,6 @@ internal partial class CoopSave {
     private int _boardTurnInBlockDepth;
 
     /// <summary>
-    /// How many completions of wishes by a board run right now, whose rewards the board gives itself.
-    /// </summary>
-    private int _boardCompletionDepth;
-
-    /// <summary>
     /// When opening a board without every member in the save tells the local player again why its wishes stay on it.
     /// </summary>
     private float _nextBoardHoldNoticeTime;
@@ -83,12 +78,6 @@ internal partial class CoopSave {
                 "OnStartDialogue", InstanceFlags | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null
             ),
             new Action<Action<QuestBoardInteractable>, QuestBoardInteractable>(OnBoardStartDialogue)
-        );
-        _hooks.Add(
-            typeof(QuestBoardInteractable).GetMethod(
-                "ProcessQueuedCompletions", InstanceFlags, null, Type.EmptyTypes, null
-            ),
-            new Action<Action<QuestBoardInteractable>, QuestBoardInteractable>(OnBoardProcessCompletions)
         );
         _hooks.Add(
             typeof(FullQuestBase).GetMethod("GetIsReadyToTurnIn", InstanceFlags, null, [typeof(bool)], null),
@@ -113,7 +102,9 @@ internal partial class CoopSave {
     /// <summary>
     /// Hook for QuestBoardInteractable.OnStartDialogue: the use of a board is recorded like dialogue about wishes. Before
     /// it turns wishes in, it waits for the members to agree in their boxes, and the wishes that not every one of them
-    /// agrees to or can pay for stay on it (see <see cref="StartBoardTalk"/>).
+    /// agrees to or can pay for stay on it (see <see cref="StartBoardTalk"/>). Where a member who waited at the board
+    /// for the same turns it in with the local player now, its use ends here, as it does once its last wish is turned
+    /// in, and the wishes are shown completed in both games (see CoopSave.WishCompletion).
     /// </summary>
     private void OnBoardStartDialogue(Action<QuestBoardInteractable> orig, QuestBoardInteractable self) {
         var resumed = _resumedBoardOpen;
@@ -123,6 +114,15 @@ internal partial class CoopSave {
             if (_everChecked && GetCurrentMarker() is { } marker) {
                 // Runs again from UpdateWishCopyChecks once every member answered or the wait ended
                 if (resumed == null && AskBeforeBoardTurnIns(self, marker, () => OnBoardStartDialogue(orig, self))) {
+                    return;
+                }
+
+                if (GetMemberTalkingAt(self) is { } member &&
+                    resumed?.AgreedTo.Exists(yes => yes.Id == member.Id) == true) {
+                    Logger.Info($"{member.Username} turns in the same at the board '{self.name}' with this player");
+                    self.donateQuest = null;
+                    self.queuedCompletions = new Queue<FullQuestBase>();
+                    self.ProcessQueuedCompletions();
                     return;
                 }
 
@@ -242,39 +242,27 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Hook for QuestBoardInteractable.ProcessQueuedCompletions, which completes the next wish that the board took in and
-    /// gives its reward itself.
+    /// Sends a wish that a board just completed to the members at once, with what it took and the reward that the board
+    /// gives once its player has seen the wish completed, as each member does at the same moment (see
+    /// CoopSave.WishCompletion).
     /// </summary>
-    private void OnBoardProcessCompletions(Action<QuestBoardInteractable> orig, QuestBoardInteractable self) {
-        _boardCompletionDepth++;
-
-        // The reward is recorded from the wish, so what giving it makes isn't recorded again
-        _talkGainDepth++;
-        try {
-            orig(self);
-        } finally {
-            _talkGainDepth--;
-            _boardCompletionDepth--;
-        }
-    }
-
-    /// <summary>
-    /// Records the reward of a wish that a board just completed, which the board gives once the completion was shown,
-    /// outside of any FSM, for the change of that wish.
-    /// </summary>
-    private void RecordBoardReward(FullQuestBase quest) {
-        if (_wishTalk is not { Npc: QuestBoardInteractable } talk || talk.Changes.Count == 0 ||
-            talk.Changes[talk.Changes.Count - 1] != quest.name) {
+    private void SendBoardTurnIn(FullQuestBase quest) {
+        if (_wishTalk is not { IsBoard: true } talk || talk.Changes.Count == 0 || talk.Changes[^1] != quest.name) {
             return;
         }
 
         var reward = quest.RewardItem;
-        var count = quest.RewardCount;
-        if (reward == null || reward is BasicQuestBase || count <= 0) {
-            return;
+        if (reward != null && reward is not BasicQuestBase && quest.RewardCount > 0) {
+            talk.AddItem(GetItemChangeKey(GetItemChange, reward), quest.RewardCount, false);
         }
 
-        talk.AddItem(GetItemChangeKey(GetItemChange, reward), count, false);
+        // A board takes what all its wishes take before it completes the first of them
+        var ofOthers = talk.Items.FindAll(item => item.ForWish != null && item.ForWish != quest.name);
+        SendTalkChanges(talk);
+        talk.ClearChanges();
+        foreach (var item in ofOthers) {
+            talk.AddItem(item.Change, item.Amount, true, item.ForWish);
+        }
     }
 
     /// <summary>
@@ -469,8 +457,8 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Takes down the question of a board whether to donate once the partner completed the wish that it asks about, as
-    /// the chat about their turn-in says, so the local player isn't asked to pay for a wish that is done.
+    /// Takes down the question of a board whether to donate once the partner completed the wish that it asks about, so
+    /// the local player isn't asked to pay for a wish that is done.
     /// </summary>
     private void UpdateDonationPrompt() {
         if (_donationPrompt is not { } board) {

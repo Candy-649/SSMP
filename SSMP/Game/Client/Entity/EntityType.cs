@@ -221,7 +221,6 @@ internal enum EntityType {
     GargantGloom,
     VoidTendrils,
     SummonedSaviour,
-    Wingmould,
     Garpid,
     Imoba,
     Skrill,

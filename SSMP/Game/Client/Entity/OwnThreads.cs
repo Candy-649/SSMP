@@ -74,6 +74,13 @@ internal static class OwnThreads {
     private static readonly Dictionary<BlackThreadState, OwnThread> Threads = new();
 
     /// <summary>
+    /// The states that were set up in this game: one that is off as the room loads is as it first comes out, which the
+    /// game's own marks of its start do not tell, as what it is under can have it start before. Kept as the room is
+    /// left, as the next one can go on with what came out of a pool, which is not set up again there.
+    /// </summary>
+    private static readonly HashSet<BlackThreadState> SetUps = [];
+
+    /// <summary>
     /// Sends a word to the members in the room, set by CoopSave.
     /// </summary>
     public static Action<CoopSaveUpdate>? SendToRoomMembers { get; set; }
@@ -105,13 +112,8 @@ internal static class OwnThreads {
             thread.Turned = false;
         }
 
-        if (!Rolls(state)) {
-            orig(state, isFirst);
-            AfterSetUp(state, thread, role);
-            return true;
-        }
-
-        if (role == null || role == false && !thread.Known) {
+        var rolls = Rolls(state);
+        if (rolls && (role == null || role == false && !thread.Known)) {
             if (thread.Waits) {
                 thread.WaitsFirst |= isFirst;
                 return true;
@@ -129,14 +131,13 @@ internal static class OwnThreads {
 
         // The blows that it took as it waited came off the health that it starts with, which the game doubles for one
         // that turns, as they did in the scene host's game, which waited less or not at all. The health of the scene
-        // host's creature, if it was told meanwhile, is the creature's as it is
+        // host's creature, if it was told before, is the creature's as it is (see TookHealth)
         var health = state.healthManager;
         var waited = thread.Waits;
-        var told = waited && thread.HealthTold;
+        var told = thread.HealthTold;
         var hp = health.hp;
+        thread.Waits = thread.HealthTold = false;
         if (waited) {
-            thread.Waits = false;
-            thread.HealthTold = false;
             isFirst |= thread.WaitsFirst;
             if (!told) {
                 health.hp = thread.HealthBefore;
@@ -145,11 +146,12 @@ internal static class OwnThreads {
 
         // The game's own setup takes what the save keeps rather than rolling, and the save keeps it until the player
         // rests, so that this game starts it the same way if it runs the room later
-        if (role == false) {
+        if (rolls && role == false) {
             SaveThreaded(state.gameObject, thread.Threaded);
         }
 
         orig(state, isFirst);
+        SetUps.Add(state);
         if (told) {
             health.hp = hp;
         } else if (waited) {
@@ -289,11 +291,12 @@ internal static class OwnThreads {
     }
 
     /// <summary>
-    /// The word of what a creature is, for a member who comes into the room, or null for one that was not set up yet.
+    /// The word of what a creature is, for a member who comes into the room, or null for one that was not set up yet,
+    /// like one of a wave that is still to come: the others are told as it is (see <see cref="AfterSetUp"/>).
     /// </summary>
     public static CoopSaveUpdate? WordFor(GameObject creature) {
-        if (!creature.TryGetComponent<BlackThreadState>(out var state) || !state.hasStarted ||
-            !state.isBlackThreadWorld || Threads.TryGetValue(state, out var thread) && thread.Waits) {
+        if (!creature.TryGetComponent<BlackThreadState>(out var state) ||
+            !Threads.ContainsKey(state) || !SetUps.Contains(state)) {
             return null;
         }
 
@@ -346,8 +349,8 @@ internal static class OwnThreads {
             return;
         }
 
-        // One that has not started yet is set up by it as it starts
-        if (!state.hasStarted || !state.isBlackThreadWorld) {
+        // One that was not set up yet is set up by it
+        if (!SetUps.Contains(state)) {
             return;
         }
 
@@ -469,20 +472,21 @@ internal static class OwnThreads {
 
         if (thread.Waits) {
             Resume(state, thread);
-        } else if (thread.Known && state.hasStarted && state.isBlackThreadWorld &&
-                   OwnCreatures.FollowsSceneHost(state.gameObject)) {
+        } else if (thread.Known && SetUps.Contains(state) && OwnCreatures.FollowsSceneHost(state.gameObject)) {
             Follow(state, thread);
         }
     }
 
     /// <summary>
     /// Notes that a creature took the health that it has in the scene host's game, as a member who comes in does,
-    /// for CoopSave.OwnCreatures: that health has the game's doubling of one that turns in it already, which a setup
-    /// that waits here then leaves as it is.
+    /// for CoopSave.OwnCreatures: that of one that was set up there has the game's doubling of one that turns in it
+    /// already, which a setup still to come here then leaves as it is. A creature that was off here as the local
+    /// player came in took 173 health, and was set up as it came out a moment later with 346, and died in the
+    /// partner's game with 163 left here (both logs of 01-02, 01:21:36.906).
     /// </summary>
     public static void TookHealth(GameObject creature) {
         if (Threads.Count > 0 && creature.TryGetComponent<BlackThreadState>(out var state) &&
-            Threads.TryGetValue(state, out var thread) && thread.Waits) {
+            Threads.TryGetValue(state, out var thread) && thread.Known && !SetUps.Contains(state)) {
             thread.HealthTold = true;
         }
     }
@@ -504,6 +508,7 @@ internal static class OwnThreads {
     /// </summary>
     public static void Clear() {
         Threads.Clear();
+        SetUps.RemoveWhere(state => state == null);
     }
 
     /// <summary>
@@ -643,7 +648,8 @@ internal static class OwnThreads {
         public bool Waits, WaitsFirst;
 
         /// <summary>
-        /// Its health as it began to wait, and whether it took the health of the scene host's creature meanwhile.
+        /// Its health as it began to wait, and whether it took the health of the scene host's creature, which was set
+        /// up there, before it was set up here.
         /// </summary>
         public int HealthBefore;
 

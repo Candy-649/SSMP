@@ -34,14 +34,6 @@
     ]
   },
   {
-    "base_object_name": "White Palace Fly Red Memory",
-    "type": "Wingmould",
-    "parent_name": null,
-    "fsm_names": [
-      "Control"
-    ]
-  },
-  {
     "base_object_name": "Coral Conch Shooter Heavy",
     "type": "Driznarga",
     "parent_name": null,

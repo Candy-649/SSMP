@@ -51,7 +51,8 @@ internal class CoopSaveUpdate : IPacketData, IMadeInOrder {
     /// <summary>
     /// For world progress, how many parts the progress is sent in. For a hello, 0 for one that starts a check and 1 for
     /// one that answers. For an interaction, 1 if the use of the other player had arrived before the sender used it.
-    /// For key dialogue, 1 when it starts, 0 when it ends and 2 when it couldn't start without the other player. For a
+    /// For key dialogue, 1 when it starts, 0 when it ends and 2 when it couldn't start without the other player. For
+    /// what dialogue about wishes changed, 1 if the sender's game showed a wish of it completed. For a
     /// call of a lift, 1 if the sender is inside it. For the state of a lift, 1 while it moves. For driving a carriage,
     /// 1 while the sender holds its button. For a delivery that broke, 0 when it broke for the sender, 1 when the sender
     /// still carries theirs and 2 when the sender doesn't either. For a hatch, 1 while the sender keeps it open and 0
@@ -887,9 +888,10 @@ internal enum CoopSaveUpdateKind : byte {
     /// times its actions had rolled before (SharedDice.RollCounts), <see cref="CoopSaveUpdate.Values"/> where it was,
     /// as x and y, the x of its scale, how far it was turned, which song it was at (SharedDice.SongOf) and how fast it
     /// went, as x and y, then for a member who comes in its health, <see cref="CoopSaveUpdate.Bytes"/> what the
-    /// state that its state machine left worked with (ToldValues), and, for a step that a touch took it into,
-    /// <see cref="CoopSaveUpdate.Key"/> 1 if a thing that is no player touched it there and 2 if a player did (see
-    /// CoopSave.ThingTouchKey, PlayerTouchKey).
+    /// state that its state machine left worked with (ToldValues), and, last of all, of one that fights the room's
+    /// creatures where that one was beside it (see CoopSave.WriteFoughtPlace), and, for a step that a touch took it
+    /// into, <see cref="CoopSaveUpdate.Key"/> 1 if a thing that is no player touched it there and 2 if a player did
+    /// (see CoopSave.ThingTouchKey, PlayerTouchKey).
     /// </summary>
     OwnCreature,
 

@@ -38,7 +38,7 @@ internal partial class CoopSave {
 
     /// <summary>
     /// How long, in seconds, dialogue about wishes still records after its character stopped talking and nothing
-    /// changed, for what the character gives after a pause.
+    /// changed, for what the character gives after a pause. A board gives nothing more once it let the hero go.
     /// </summary>
     private const float WishTalkEndDelay = 6f;
 
@@ -262,6 +262,11 @@ internal partial class CoopSave {
         public NPCControlBase Npc { get; }
 
         /// <summary>
+        /// Whether it is the use of a wish board.
+        /// </summary>
+        public bool IsBoard => Npc is QuestBoardInteractable;
+
+        /// <summary>
         /// The FSMs that run the dialogue of the character.
         /// </summary>
         public HashSet<PlayMakerFSM> Fsms { get; }
@@ -354,6 +359,12 @@ internal partial class CoopSave {
         public Dictionary<string, FullQuestBase> Quests { get; } = new(StringComparer.Ordinal);
 
         /// <summary>
+        /// Whether the game showed a wish of <see cref="Changes"/> completed, which the members' games show too (see
+        /// CoopSave.WishCompletion).
+        /// </summary>
+        public bool ShowsCompletion { get; set; }
+
+        /// <summary>
         /// When the character stopped talking, or -1 while it talks.
         /// </summary>
         public float EndedTime { get; set; } = -1f;
@@ -374,6 +385,7 @@ internal partial class CoopSave {
             Flags.Clear();
             IntChanges.Clear();
             Quests.Clear();
+            ShowsCompletion = false;
         }
 
         /// <summary>
@@ -851,7 +863,8 @@ internal partial class CoopSave {
                     talk.EndedTime = now;
                 }
 
-                if ((talk.EndedTime >= 0f && now - Mathf.Max(talk.EndedTime, talk.LastChangeTime) > WishTalkEndDelay) ||
+                var delay = talk.IsBoard ? 0f : WishTalkEndDelay;
+                if ((talk.EndedTime >= 0f && now - Mathf.Max(talk.EndedTime, talk.LastChangeTime) >= delay) ||
                     now - talk.Started > WishTalkMaxTime) {
                     EndWishTalk();
                 }
@@ -878,6 +891,12 @@ internal partial class CoopSave {
         try {
             UpdateHeldStep();
             UpdateLastTalk();
+        } catch (Exception e) {
+            LogWishTalkError(e);
+        }
+
+        try {
+            UpdateCompletions();
         } catch (Exception e) {
             LogWishTalkError(e);
         }
@@ -917,10 +936,19 @@ internal partial class CoopSave {
 
         // A walk up to the character that something cut, like a blow to the hero, leaves it waiting to begin for good,
         // without the walk: the game clears the walk only as the talk begins, or as it cuts it
-        return WaitingToBeginField?.GetValue(npc) is true && MoveHeroRoutineField?.GetValue(npc) != null ||
-               (npc is PlayMakerNPC playMakerNpc
-                   ? playMakerNpc.IsRunningDialogue
-                   : InteractManager.BlockingInteractable == npc);
+        if (WaitingToBeginField?.GetValue(npc) is true && MoveHeroRoutineField?.GetValue(npc) != null) {
+            return true;
+        }
+
+        return npc switch {
+            PlayMakerNPC playMakerNpc => playMakerNpc.IsRunningDialogue,
+
+            // A reward that takes the hero, like a tool shown on the whole screen, gives them back in the name of the
+            // board too, which may have more to turn in then
+            QuestBoardInteractable board => InteractManager.BlockingInteractable == board ||
+                                            board.queuedCompletions is { Count: > 0 } || board.donateQuest != null,
+            _ => InteractManager.BlockingInteractable == npc
+        };
     }
 
     /// <summary>
@@ -969,6 +997,7 @@ internal partial class CoopSave {
         _wishActions.Clear();
         _talkStates.Clear();
         _pendingWishTurnIns.Clear();
+        GiveWaitingRewards();
         ResetWishConfirm();
         ResetWishRead();
         ResetWishProgress();
@@ -1461,6 +1490,7 @@ internal partial class CoopSave {
         // A wish that changed twice, like one that was completed and accepted again, has an entry for each change
         var update = new CoopSaveUpdate {
             Kind = CoopSaveUpdateKind.WishTurnIn,
+            PartCount = talk.ShowsCompletion ? CompletionShown : (ushort) 0,
             Scene = talk.Scene,
             ObjectPath = talk.Path
         };
@@ -1632,8 +1662,7 @@ internal partial class CoopSave {
         // Local dialogue that ends a wish again after the turn-in of the partner completed it with the local player
         // neither takes nor rewards it again, since that turn-in did both
         if (wasCompleted && !_applyingPartnerTalk && _wishTalk is { } partnerTurnIn &&
-            (IsTalking(partnerTurnIn.Npc) || partnerTurnIn.IsTalkFsm(FsmExecutionStack.ExecutingFsm)) &&
-            partnerTurnIn.TurnedInByPartner.Remove(self.name)) {
+            ChangesWishesNow(partnerTurnIn) && partnerTurnIn.TurnedInByPartner.Remove(self.name)) {
             consumeCurrency = false;
             partnerTurnIn.RewardsToSkip.Add(self.name);
             Logger.Info($"Dialogue ends '{self.name}' again after the partner's turn-in, without paying for it again");
@@ -1651,10 +1680,8 @@ internal partial class CoopSave {
             // What throws here must not stop the action of the game that ends the wish, which would keep the hero
             // without control
             try {
-                AddTalkWish(self);
-                if (_boardCompletionDepth > 0) {
-                    RecordBoardReward(self);
-                }
+                AddTalkWish(self, showPrompt && self.IsAccepted);
+                SendBoardTurnIn(self);
             } catch (Exception e) {
                 LogWishTalkError(e);
             }
@@ -1678,13 +1705,23 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Remembers a wish that dialogue of the local player accepted or completed, with its state right after. Once the
-    /// character stopped talking, only the FSMs of the dialogue change wishes for it.
+    /// Whether what changes a wish now is dialogue of the local player. Once a character stopped talking, only the FSMs
+    /// of the dialogue do so for it. A board does so until its use ends, which has let go of the last of its wishes as
+    /// it completes that one, and of the hero if the reward before took them.
     /// </summary>
-    private void AddTalkWish(FullQuestBase quest) {
-        if (_wishTalk is { } talk && PlayerData.instance is { } playerData &&
-            (IsTalking(talk.Npc) || talk.IsTalkFsm(FsmExecutionStack.ExecutingFsm))) {
+    private static bool ChangesWishesNow(WishTalk talk) {
+        return talk.IsBoard || IsTalking(talk.Npc) || talk.IsTalkFsm(FsmExecutionStack.ExecutingFsm);
+    }
+
+    /// <summary>
+    /// Remembers a wish that dialogue of the local player accepted or completed, with its state right after.
+    /// </summary>
+    /// <param name="quest">The wish.</param>
+    /// <param name="isShownCompleted">Whether the game shows it completed.</param>
+    private void AddTalkWish(FullQuestBase quest, bool isShownCompleted = false) {
+        if (_wishTalk is { } talk && PlayerData.instance is { } playerData && ChangesWishesNow(talk)) {
             talk.AddWish(quest, PackCompletion(playerData.QuestCompletionData.GetData(quest.name)));
+            talk.ShowsCompletion |= isShownCompleted;
         }
     }
 
@@ -1698,10 +1735,11 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// Records what an FSM of dialogue of the local player gives.
+    /// Records what an FSM of dialogue of the local player gives. What a board gives is the reward of a wish, which
+    /// went to the members as the board completed it (see <see cref="SendBoardTurnIn"/>).
     /// </summary>
     private void RecordTalkGainChange(Fsm? fsm, string change, int amount) {
-        if (_wishTalk is { } talk && !_applyingPartnerTalk && _talkGainDepth == 0 && amount > 0 &&
+        if (_wishTalk is { IsBoard: false } talk && !_applyingPartnerTalk && _talkGainDepth == 0 && amount > 0 &&
             talk.IsTalkFsm(fsm)) {
             talk.AddItem(change, amount, false);
         }
@@ -1808,7 +1846,8 @@ internal partial class CoopSave {
     /// Adds the wishes that dialogue of the partner accepted or completed to the local wish log, and takes and gives in
     /// the local save what the dialogue took from the partner and gave them. A wish that the local save had accepted or
     /// completed itself, or that the check left completed in only one save, isn't paid or rewarded again. Local dialogue
-    /// that can take in a wish that this completes doesn't give its reward again.
+    /// that can take in a wish that this completes doesn't give its reward again. A wish that the partner's game showed
+    /// completed is shown so here too, and its reward comes after that (see CoopSave.WishCompletion).
     /// </summary>
     private void OnWishTurnIn(ClientPlayerData player, CoopSaveUpdate update) {
         var playerData = PlayerData.instance;
@@ -1820,6 +1859,7 @@ internal partial class CoopSave {
         try {
             var count = Mathf.Min(update.WishNames.Count, update.WishValues.Count);
             var applies = new bool[count];
+            var shown = new Completion?[count];
             var newer = new Dictionary<string, bool>(StringComparer.Ordinal);
             var lastBefore = new Dictionary<string, QuestCompletionData.Completion>(StringComparer.Ordinal);
             // A hand-in of a delivery changes no wish, and what it took and set counts as it is (CoopSave.Deliveries)
@@ -1881,16 +1921,25 @@ internal partial class CoopSave {
                               (isCompletion ? !before.IsCompleted : !before.IsAccepted || before.IsCompleted));
                 anyApplies |= applies[i];
                 anyNewApplies |= applies[i];
-                completionApplies |= isCompletion && applies[i];
                 brokenApplies |= isBroken && applies[i];
                 if (ApplyPartnerWish(playerData, name, value)) {
                     changed++;
                 }
 
-                // Local dialogue that takes in the same wish, like with the same character, doesn't reward it again
-                if (isCompletion && applies[i] && _wishTalk is { } talk && FindQuest(name) is { } quest &&
-                    CanTalkTurnIn(talk, quest)) {
+                if (!isCompletion || !applies[i]) {
+                    continue;
+                }
+
+                var quest = FindQuest(name);
+                if (quest != null && _wishTalk is { } talk && CanTalkTurnIn(talk, quest)) {
+                    // Local dialogue that takes in the same wish, like with the same character, shows it completed
+                    // itself, and doesn't reward it again
                     talk.TurnedInByPartner.Add(name);
+                    completionApplies = true;
+                } else if (quest != null && update.PartCount == CompletionShown) {
+                    shown[i] = new Completion(quest, player.Username);
+                } else {
+                    completionApplies = true;
                 }
             }
 
@@ -1910,7 +1959,10 @@ internal partial class CoopSave {
                             continue;
                         }
 
-                        if (ApplyTalkItem(entry.Substring(split + 1), update.Amounts[i])) {
+                        var change = entry.Substring(split + 1);
+                        if (index >= 0 && shown[index] is { } completion && IsGain(change, update.Amounts[i])) {
+                            completion.Reward.Add((change, update.Amounts[i]));
+                        } else if (ApplyTalkItem(change, update.Amounts[i])) {
                             items++;
                         }
                     }
@@ -1918,6 +1970,12 @@ internal partial class CoopSave {
                     ApplyInteractionFlags(update);
                 } finally {
                     _applyingPartnerTalk = false;
+                }
+            }
+
+            foreach (var completion in shown) {
+                if (completion != null) {
+                    _completions.Enqueue(completion);
                 }
             }
 
@@ -1942,7 +2000,8 @@ internal partial class CoopSave {
             refused += refusedAfter;
 
             // Only for what a member took or turned in somewhere else: who is in the room was there for it, as every
-            // player is for the wishes of the main story, and the wish log marks what is new (the user, 12-26)
+            // player is for the wishes of the main story, and the wish log marks what is new (the user, 12-26). A wish
+            // shown completed here needs no word either
             var accepted = lastBefore.Count(
                 pair => !pair.Value.IsAccepted &&
                         playerData.QuestCompletionData.GetData(pair.Key) is { IsAccepted: true, IsCompleted: false }

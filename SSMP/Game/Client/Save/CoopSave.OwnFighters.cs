@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using HutongGames.PlayMaker;
@@ -24,11 +25,15 @@ using Fsm = HutongGames.PlayMaker.Fsm;
 /// players (see GoesByPlayers), and every step tells the creature that it fights there (see ToldValues.FoughtCreature):
 /// the games that follow wait there for the scene host's step and fight that one. What it does by where that creature
 /// is already went so, as the actions of the kinds that look at a player look at anything else than the creature itself
-/// (see LooksAtPlayers). Whether that creature is still there is each game's own look, which needs no wait in a move:
-/// its death goes to every game, as any death does, and the next pick is the scene host's again. One of them picks it
-/// by a part that it lets go of and goes after, which stands where that creature is all along (see StandsForFought).
-/// Its blows land in each game on that game's creatures. It comes out in every game where it is out in another, and so
-/// does a creature of another kind whose entry says so (see ComesOutAsThere).
+/// (see LooksAtPlayers), and every step tells where that creature is beside it, where the looks of the step at it look
+/// in every game, as those at a player do (see OwnCreatures.FoughtThere): the second sentinel, which turned to the reed
+/// that it fought for its rising slash, sprang 5.8 apart in the two games, as the reed had hopped past it in the one,
+/// and 8.0 apart at the end of a crossed slash after (both logs of 01-02, 01:21:44.777 and 01:21:53.622). Whether that
+/// creature is still there is each game's own look, which needs no wait in a move: its death goes to every game, as any
+/// death does, and the next pick is the scene host's again. One of them picks it by a part that it lets go of and goes
+/// after, which stands where that creature is all along (see StandsForFought). Its blows land in each game on that
+/// game's creatures. It comes out in every game where it is out in another, and so does a creature of another kind
+/// whose entry says so (see ComesOutAsThere).
 /// </summary>
 internal partial class CoopSave {
     /// <summary>
@@ -92,6 +97,63 @@ internal partial class CoopSave {
     internal static bool StandsForFought(GameObject thing) {
         return OwnCreatures.IsPart(thing) &&
                thing.GetComponents<PlayMakerFSM>().Any(machine => FoughtBy(machine.Fsm).Count > 0);
+    }
+
+    /// <summary>
+    /// What a state machine of a creature that fights the room's creatures goes after: the creature that it fights
+    /// (see <see cref="FoughtBy"/>), or the part that stands where that one is (see <see cref="StandsForFought"/>), or
+    /// null while it fights none, as in a spar with a player.
+    /// </summary>
+    internal static GameObject? FoughtThing(Fsm fsm) {
+        var names = FoughtBy(fsm);
+        return Array.Find(
+            fsm.Variables.GameObjectVariables,
+            variable => variable.Value is { } thing && thing != null && !PlayerTargetRegistry.IsHeroLikeObject(thing) &&
+                        (names.Contains(variable.Name) || StandsForFought(thing))
+        )?.Value;
+    }
+
+    /// <summary>
+    /// What a state machine of a creature that fights the room's creatures goes after (see <see cref="FoughtThing"/>),
+    /// where this game has it, or as the game whose step it takes had it (see OwnCreatures.FoughtThere); null for any
+    /// other creature.
+    /// </summary>
+    private static GameObject? FoughtHere(Fsm fsm) {
+        return !OwnCreatures.FightsCreatures(fsm.GameObject) ? null
+            : OwnCreatures.TargetThere?.Creature == fsm.GameObject ? OwnCreatures.FoughtThere
+            : FoughtThing(fsm);
+    }
+
+    /// <summary>
+    /// Writes where what a creature that fights the room's creatures goes after is beside it, as the last of the word
+    /// of a step of it, or no place while it fights none; nothing for any other creature.
+    /// </summary>
+    /// <param name="writer">The writer of the word.</param>
+    /// <param name="fsm">The state machine that takes the step.</param>
+    /// <param name="place">Where the creature is.</param>
+    private static void WriteFoughtPlace(BinaryWriter writer, Fsm fsm, Vector3 place) {
+        if (OwnCreatures.FightsCreatures(fsm.GameObject)) {
+            var fought = FoughtHere(fsm);
+            var beside = fought != null ? fought.transform.position - place : Vector3.one * float.NaN;
+            writer.Write(beside.x);
+            writer.Write(beside.y);
+        }
+    }
+
+    /// <summary>
+    /// Where what a creature that fights the room's creatures went after was beside it in the game that took a step of
+    /// it (see <see cref="WriteFoughtPlace"/>), or null for none.
+    /// </summary>
+    private static Vector3? FoughtBeside(Fsm fsm, CoopSaveUpdate step) {
+        if (!OwnCreatures.FightsCreatures(fsm.GameObject)) {
+            return null;
+        }
+
+        var at = step.Bytes.Length - 2 * sizeof(float);
+        var across = BitConverter.ToSingle(step.Bytes, at);
+        return float.IsNaN(across)
+            ? null
+            : new Vector3(across, BitConverter.ToSingle(step.Bytes, at + sizeof(float)), 0f);
     }
 
     /// <summary>
