@@ -161,14 +161,19 @@ internal partial class CoopSave {
     /// <summary>
     /// Whether a state machine that waits here for a step of the game that runs its creature, or is about to, goes on
     /// by itself now, by the event of the way that it picked, as nothing comes of that game: at once by a way that its
-    /// state picks by itself, which it picks there too (see <see cref="PicksByItself"/>), or that another state machine
-    /// of the creature tells it to go, which goes with that one; and by one that something else set it off to, like a
+    /// state picks by itself, which it picks there too (see <see cref="PicksByItself"/>), that another state machine
+    /// of the creature tells it to go, which goes with that one, or that goes round once more in a search, whose rolls
+    /// are the same there (see <see cref="IsSearchRound"/>); and by one that something else set it off to, like a
     /// player in its reach, once nothing has come for <see cref="ClientPlayerData.QuietAfter"/> since then either: a
     /// flyer that had a player in its reach here as the link was held up for just that long aimed its shot 1.0 s before
     /// it did there, and was put back 6.5 (12-21, two test games). Not by what set it off longer than that before the
     /// last that came of that game, which had not gone on by then, and does not: one struck a moment after its slash in
     /// one of the two games, and a moment before its end in the other, where nothing answers a blow, answered it 0.9 s
-    /// later as the link was held up, and was put back 6.4.
+    /// later as the link was held up, and was put back 6.4. Nor by another way than the one that it waits to go, as
+    /// long as that game may have gone that one: two bosses threw away the place to come out at that they had rolled,
+    /// as it was too near to the player, and waited to roll again, came meanwhile to the end of that state, which the
+    /// game never comes to, and came out there, 16.3 and 12.1 from where they did in the other game (two test games,
+    /// 2027-01-01).
     /// </summary>
     /// <param name="fsm">The state machine.</param>
     /// <param name="way">The event of the way.</param>
@@ -178,13 +183,21 @@ internal partial class CoopSave {
             return false;
         }
 
-        if (PicksByItself(fsm, way)) {
+        var waits = _heldOwnSteps.TryGetValue(fsm, out var held) && held.In == fsm.ActiveStateName;
+        var mayHaveGone = waits && held.At > RunnerOf(fsm)!.HeardAt - ClientPlayerData.QuietAfter;
+        if (!told && mayHaveGone && held.Way != way) {
+            return false;
+        }
+
+        if (PicksByItself(fsm, way) || Array.Exists(
+                fsm.ActiveState.Transitions,
+                on => on.EventName == way && IsSearchRound(fsm, fsm.ActiveStateName, on.ToState)
+            )) {
             return true;
         }
 
-        return _heldOwnSteps.TryGetValue(fsm, out var held) && held.In == fsm.ActiveStateName && held.Way == way
-            ? held.At > RunnerOf(fsm)!.HeardAt - ClientPlayerData.QuietAfter &&
-              (told || held.At < Time.unscaledTime - ClientPlayerData.QuietAfter)
+        return waits && held.Way == way
+            ? mayHaveGone && (told || held.At < Time.unscaledTime - ClientPlayerData.QuietAfter)
             : told;
     }
 
