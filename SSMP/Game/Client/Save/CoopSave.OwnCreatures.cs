@@ -2696,11 +2696,14 @@ internal partial class CoopSave {
         var beside = target != null ? target.transform.position - step.Place : Vector3.zero;
 
         // The first step of a state machine leaves no state. With what the state worked with goes with every step the
-        // creature that it fights, if it fights the room's creatures (see CoopSave.OwnFighters)
+        // creature that it fights, if it fights the room's creatures (see CoopSave.OwnFighters), and never its note of
+        // a grab of this game's player (see GrabNotesOf)
         var fought = FoughtBy(fsm);
         var worked = fsm.ActiveState is { } state
             ? ToldValues.Of(
-                fsm, WorkedWith(state).Concat(TimesOf(fsm, step.State)).Concat(setOnIt ?? []).Concat(fought).Distinct(),
+                fsm,
+                WorkedWith(state).Concat(TimesOf(fsm, step.State)).Concat(setOnIt ?? []).Concat(fought)
+                    .Except(GrabNotesOf(fsm)),
                 fought,
                 (goesUnseen ? PiecesPutBy(state, machine.gameObject) : []).Union(put ?? [])
             )

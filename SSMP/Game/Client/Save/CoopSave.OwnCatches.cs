@@ -371,8 +371,9 @@ internal partial class CoopSave {
     /// </summary>
     private FsmState? CatchStateOf(Fsm fsm, FsmState state) {
         if (!_catchStates.TryGetValue(fsm, out var firsts)) {
-            firsts = new Dictionary<FsmState, FsmState>();
+            // The first state of a catch is its own, also where another catch goes on into it (see CatchMovesOf)
             var catches = CatchFirstsOf(fsm);
+            firsts = catches.ToDictionary(first => first);
             foreach (var each in fsm.States) {
                 if (!catches.Contains(each)) {
                     continue;
@@ -417,6 +418,14 @@ internal partial class CoopSave {
     /// (review of 635f0d8: as of the other catches alone, the move of the catch of the charge ended a state early, and
     /// the last blow went at the player that the scene host's game had it go after, or was kept off the player that it
     /// caught).
+    ///
+    /// One that goes on into the first state of another catch by a way that is no catch, with nobody touched anew, is
+    /// one catch of one player all along, and the move of the other is the rest of its own: the vanishing of the lost
+    /// one of the cocoon goes on into her cross slash, which her catcher also takes her into at once, and the charge of
+    /// the lace fights that ran into a player into their combo. As two, the first was over at the second: she went
+    /// after the player that she went after before again, and pulled the one she held over to them, 13 and 18 off,
+    /// and where they were of another game than the one she held, they were slashed in their place (the user, 01-02;
+    /// two test games).
     /// </summary>
     private static Dictionary<FsmState, HashSet<FsmState>> CatchMovesOf(Fsm fsm) {
         if (CatchMoves.TryGetValue(fsm, out var moves)) {
@@ -436,8 +445,25 @@ internal partial class CoopSave {
             }
         } while (inMoves.Count > found);
 
+        bool grown;
+        do {
+            grown = false;
+            foreach (var move in moves.Values) {
+                foreach (var next in catches) {
+                    if (!moves[next].IsSubsetOf(move) && move.Any(from => GoesOnInto(from, next))) {
+                        move.UnionWith(moves[next]);
+                        grown = true;
+                    }
+                }
+            }
+        } while (grown);
+
         CatchMoves.Add(fsm, moves);
         return moves;
+
+        static bool GoesOnInto(FsmState from, FsmState next) {
+            return Array.Exists(from.Transitions, way => way.ToState == next.Name && !IsCatchWay(from, way));
+        }
     }
 
     /// <summary>
@@ -692,9 +718,26 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// The actions in the given states of a state machine that put out its note that a thing of the creature's own
-    /// grabbed the player, which it looks at to go into the grab (see <see cref="GrabEvents"/>): only this game's
-    /// player sets the note off here, so in a catch of another player its putting out is this game's player's own,
+    /// The notes that each state machine keeps of a grab (see <see cref="GrabNotesOf"/>).
+    /// </summary>
+    private static readonly ConditionalWeakTable<Fsm, HashSet<string>> GrabNotes = new();
+
+    /// <summary>
+    /// The names of the notes of a state machine that a thing of the creature's own grabbed the player, which it looks
+    /// at to go into the grab (see <see cref="GrabEvents"/>). Only this game's player sets one off here, so no other
+    /// game is told of it: the lost one of the cocoon took each player whom its cross slash was told of for one that
+    /// its catcher held here too, and went for this game's player, who ran about freely, as it was through with the
+    /// other (the user, 01-02).
+    /// </summary>
+    private static HashSet<string> GrabNotesOf(Fsm fsm) {
+        return GrabNotes.GetValue(fsm, each => each.States.SelectMany(state => state.Actions).OfType<BoolTest>().Where(
+            test => test.isTrue?.Name is { } grab && GrabEvents.Contains(grab)
+        ).Select(test => test.boolVariable.Name).ToHashSet());
+    }
+
+    /// <summary>
+    /// The actions in the given states of a state machine that put out its note of a grab of the player (see
+    /// <see cref="GrabNotesOf"/>): in a catch of another player its putting out is this game's player's own,
     /// kept off them as what the catch does to the player caught (see <see cref="KeepOut"/>). The lost one of the
     /// cocoon puts it out as its cross slash starts: played for another player caught, the slash put out the note of
     /// a grab of this game's player by its catcher that it had not looked at yet, and the catcher held them for good,
@@ -702,16 +745,7 @@ internal partial class CoopSave {
     /// takes the creature into the grab of this game's player at its next look, once it is through the other's.
     /// </summary>
     private static List<FsmStateAction> GrabNotesPutOutIn(Fsm fsm, HashSet<FsmState> states) {
-        var notes = new HashSet<string>();
-        foreach (var state in fsm.States) {
-            foreach (var action in state.Actions) {
-                if (action is BoolTest { boolVariable.Name: { Length: > 0 } note, isTrue.Name: { } grab } &&
-                    GrabEvents.Contains(grab)) {
-                    notes.Add(note);
-                }
-            }
-        }
-
+        var notes = GrabNotesOf(fsm);
         var found = new List<FsmStateAction>();
         foreach (var state in states) {
             foreach (var action in state.Actions) {
