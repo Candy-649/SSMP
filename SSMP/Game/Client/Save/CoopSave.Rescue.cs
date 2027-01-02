@@ -635,6 +635,13 @@ internal partial class CoopSave {
     /// </summary>
     private void RegisterRescueHooks() {
         EventHooks.HeroControllerDieWrapper = WrapDeath;
+        if (KnightMod.IsLoaded) {
+            _hooks.Add(
+                typeof(CustomSceneManager).GetMethod("Start", InstanceFlags, null, Type.EmptyTypes, null),
+                new Action<Action<CustomSceneManager>, CustomSceneManager>(OnRoomStart)
+            );
+        }
+
         WatchForTheRoomPuttingThePlayerBack();
         WatchForBurns();
         _hooks.Add(
@@ -3219,6 +3226,18 @@ internal partial class CoopSave {
         }
 
         return cocoon;
+    }
+
+    /// <summary>
+    /// Hook for a room starting. While a shade of this player's Knight lies anywhere, KnightInSilksong puts it in the
+    /// place of the cocoon that each room keeps, for the game to put down there as the room starts. The cocoon is put
+    /// back after that, as those of the members are made of it (see <see cref="SpawnRescueCocoon"/>): who had died as
+    /// the Knight saw no cocoon of a member who went down, and could not pull them up (the user, 01-02).
+    /// </summary>
+    private static void OnRoomStart(Action<CustomSceneManager> orig, CustomSceneManager self) {
+        var cocoon = self.heroCorpsePrefab;
+        orig(self);
+        self.heroCorpsePrefab = cocoon;
     }
 
     /// <summary>

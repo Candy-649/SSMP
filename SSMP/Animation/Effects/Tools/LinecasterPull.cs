@@ -5,7 +5,6 @@ using System.Linq;
 using HutongGames.PlayMaker.Actions;
 using SSMP.Fsm;
 using SSMP.Game.Client;
-using SSMP.Hooks;
 using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -291,28 +290,17 @@ internal static class LinecasterPull {
     private static readonly KeptFromDrawing Wrapped = new();
 
     /// <summary>
-    /// The hook on the player changing between Hornet and the Knight.
-    /// </summary>
-    private static readonly HookSet Hooks = new();
-
-    /// <summary>
-    /// Has the lines go on in each frame, and registers the hook, in a game that runs the Knight's mod.
+    /// Has the lines go on in each frame.
     /// </summary>
     public static void RegisterHooks() {
         MonoBehaviourUtil.Instance.OnLateUpdateEvent += Tick;
-        if (KnightMod.IsLoaded) {
-            Hooks.Add(
-                Type.GetType("KIS.KnightInSilksong, KIS"), "ToggleKnight", new Action<Action<object>, object>(OnChange)
-            );
-        }
     }
 
     /// <summary>
-    /// Has nobody be on a line any more, as the player leaves the others, and takes the hook off.
+    /// Has nobody be on a line any more, as the player leaves the others.
     /// </summary>
     public static void DeregisterHooks() {
         MonoBehaviourUtil.Instance.OnLateUpdateEvent -= Tick;
-        Hooks.TakeOff();
         _lastLine = null;
         if (_line != null) {
             EndLine(_line, "the connection ended");
@@ -331,15 +319,12 @@ internal static class LinecasterPull {
     }
 
     /// <summary>
-    /// Hook for the player changing between Hornet and the Knight, which that mod lets them do at any time: off the
-    /// line first, as what the pull took from him comes back to him only while they play him.
+    /// Takes the player off the line as they change between Hornet and the Knight (see Game.Client.KnightChange).
     /// </summary>
-    private static void OnChange(Action<object> orig, object self) {
+    public static void EndForChange() {
         if (_line != null) {
             EndLine(_line, "they change to Hornet");
         }
-
-        orig(self);
     }
 
     /// <summary>

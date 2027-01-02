@@ -513,6 +513,7 @@ internal class ClientManager {
         PartSteps.Run("hook the boats", TravelBoat.RegisterHooks);
         PartSteps.Run("hook the health of the enemies", _enemyHealthCoop.RegisterHooks);
         PartSteps.Run("hook what the Knight gets", _knightProgress.RegisterHooks);
+        PartSteps.Run("hook the change to the Knight and back", KnightChange.RegisterHooks);
         PartSteps.Run("hook the outline in fights", _fightOutline.RegisterHooks);
         PartSteps.Run("hook the binds", _bindCoop.RegisterHooks);
         PartSteps.Run("hook the arenas", _arenaCoop.RegisterHooks);
@@ -553,6 +554,7 @@ internal class ClientManager {
         PartSteps.Run("unhook the boats", TravelBoat.DeregisterHooks);
         PartSteps.Run("unhook the health of the enemies", _enemyHealthCoop.DeregisterHooks);
         PartSteps.Run("unhook what the Knight gets", _knightProgress.DeregisterHooks);
+        PartSteps.Run("unhook the change to the Knight and back", KnightChange.DeregisterHooks);
         PartSteps.Run("unhook the outline in fights", _fightOutline.DeregisterHooks);
         PartSteps.Run("unhook the binds", _bindCoop.DeregisterHooks);
         PartSteps.Run("unhook the arenas", _arenaCoop.DeregisterHooks);
