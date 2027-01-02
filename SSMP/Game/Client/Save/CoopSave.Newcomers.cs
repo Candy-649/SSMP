@@ -98,6 +98,8 @@ internal partial class CoopSave {
         // their groups as their game picked, before what the creatures here do comes (see CoopSave.RoomPicks)
         PartSteps.Run($"tell {member.Username} the creatures of the room", () => SendOwnRoomTo(member));
 
+        PartSteps.Run($"tell {member.Username} what the local player gives away", () => SendGiftInHandTo(member));
+
         // The people that the local player talks to are busy in their game too (see CoopSave.NpcTalks)
         PartSteps.Run($"tell {member.Username} who is busy in a talk", () => SendNpcTalksTo(member));
 

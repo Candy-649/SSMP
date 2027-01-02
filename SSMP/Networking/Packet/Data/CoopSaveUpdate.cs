@@ -1028,5 +1028,12 @@ internal enum CoopSaveUpdateKind : byte {
     /// <see cref="CoopSaveUpdate.Names"/> holds the name of the field, and <see cref="CoopSaveUpdate.Amounts"/> the
     /// number of the star in it, or nothing for a flag.
     /// </summary>
-    MemoryOrb
+    MemoryOrb,
+
+    /// <summary>
+    /// A consumable that a player gives away (see CoopSave.Gifts): <see cref="CoopSaveUpdate.Names"/> holds the name of
+    /// the item, and <see cref="CoopSaveUpdate.Part"/> says whether the sender's player has it in hand (0), and nothing
+    /// without a name, hands one to the player it is for (1), or had no room for one (2).
+    /// </summary>
+    Gift
 }

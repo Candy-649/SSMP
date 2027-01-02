@@ -410,9 +410,7 @@ internal partial class CoopSave {
 
             // Their question waits for the rest of them too, which nothing else says here
             if (members.Count > 1) {
-                ChatWaitingForYes(JoinNames(
-                    members.Where(member => member.Id != agreed.PartnerId).Select(member => member.Username)
-                ));
+                Chat(WaitsForDecision);
             }
 
             Logger.Info(
@@ -440,20 +438,15 @@ internal partial class CoopSave {
 
         _wishConfirm = held;
         SendToMembers(ask);
-        var names = JoinNames(held.GetMissingNames());
-        ChatWaitingForYes(names);
-        Logger.Info($"Held the button about {what} until {names} agree");
+        Chat(WaitsForDecision);
+        Logger.Info($"Held the button about {what} until {JoinNames(held.GetMissingNames())} agree");
     }
 
     /// <summary>
-    /// Tells the local player that their yes waits for others to say yes too, at a box that shows nothing of it.
+    /// What the local player reads while a yes of theirs or the opening of a board waits for the answers of the others
+    /// (the user, 01-02): that alone, with no names and no word of how to take it back.
     /// </summary>
-    /// <param name="names">Whom it waits for.</param>
-    private static void ChatWaitingForYes(string names) {
-        Chat(Lang.Pick(
-            $"Waiting for {names} to say yes too. Answer no to take it back.", $"等 {names} 也选「是」。选「否」收回。"
-        ));
-    }
+    private static string WaitsForDecision => Lang.Pick("Waiting for your teammate to decide", "等待队友做出决定");
 
     /// <summary>
     /// The waits of checked members at their own box, or at the step of dialogue that begins it, about the same wish

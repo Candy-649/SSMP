@@ -222,7 +222,9 @@ internal partial class CoopSave {
             // Also once the partner is gone, so that a wall they broke shows broken here once it stands still
             ("show what waited to break", ShowWaitingBreaks),
             // Also once the partner is gone, so that a star that they touched is taken here once it is out
-            ("take the stars that other players touched", UpdateOrbsTouched)
+            ("take the stars that other players touched", UpdateOrbsTouched),
+            // Also once the partner is gone, so that what the local player took out to give away goes back into the bag
+            ("carry what the local player gives away", UpdateGift)
         ];
         _partsOfCreatures = [
             // Also once the partner is gone, so that a creature that waited here for a step of the scene host's goes on
@@ -372,6 +374,7 @@ internal partial class CoopSave {
         RegisterGrassHook();
         RegisterRockHook();
         RegisterMemoryOrbHook();
+        RegisterGiftHooks();
         RegisterRaceHooks();
         RegisterRestHooks();
         RegisterSpikedCogHooks();
@@ -711,6 +714,7 @@ internal partial class CoopSave {
         ResetPrisonCapture();
         ResetClothesGrab();
         ResetRoomLayouts();
+        ResetGifts();
     }
 
     /// <summary>
@@ -1387,6 +1391,9 @@ internal partial class CoopSave {
             case CoopSaveUpdateKind.Rolling:
                 CoopHits.OnRolling(player, update);
                 break;
+            case CoopSaveUpdateKind.Gift:
+                OnGift(player, update);
+                break;
             case CoopSaveUpdateKind.MemoryOrb:
                 OnMemoryOrb(player, update);
                 break;
@@ -1574,8 +1581,8 @@ internal partial class CoopSave {
         if (!_held || !IsInGame()) {
             // Neither held nor waiting at a board for the members (CoopSave.WishCopyCheck). The line of a player who
             // lies down is shown after this, by the wait they lie in (LieDown)
-            if (_boardOpenHold is { } board) {
-                prompt.Show(DescribeBoardWait(board));
+            if (_boardOpenHold != null) {
+                prompt.Show(WaitsForDecision);
             } else {
                 prompt.Hide();
             }

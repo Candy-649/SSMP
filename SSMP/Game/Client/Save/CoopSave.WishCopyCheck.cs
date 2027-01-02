@@ -291,18 +291,6 @@ internal partial class CoopSave {
     }
 
     /// <summary>
-    /// What the line on the screen says while the opening of a board waits for the members (see UpdateHoldPrompt).
-    /// </summary>
-    private string DescribeBoardWait(BoardOpenHold open) {
-        var names = JoinNames(open.GetMissingNames());
-        return Lang.Pick(
-            $"Waiting for {names} to agree to turn in wishes together. Press {LeaveKeyName} to open the board without " +
-            "turning them in",
-            $"等 {names} 同意一起交愿望。按 {LeaveKeyName} 不等了，先看板子"
-        );
-    }
-
-    /// <summary>
     /// Forgets the donation that waits for the members, if any, and tells them it is over.
     /// </summary>
     /// <param name="why">Why, for the log.</param>
@@ -575,8 +563,8 @@ internal partial class CoopSave {
         ask.WishNames.Add(quest.name);
         SendToMembers(ask);
 
+        Chat(WaitsForDecision);
         var names = JoinNames(members.Select(member => member.Username));
-        Chat(Lang.Pick($"Waiting for {names} to agree.", $"等 {names} 同意一起捐。"));
         Logger.Info($"The donation '{quest.name}' waits for {names} to agree, asked in a box wherever they are");
 
         // Last, so that nothing above throwing can leave the donation both declined and waiting
